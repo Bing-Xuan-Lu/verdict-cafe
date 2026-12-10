@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI 會議室</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <h3>加入專案</h3>
+    <select id="projectSel"><option value="">— 選擇最近用過的專案 —</option></select>
+    <select id="sessionSel"><option value="">新 session（不帶對話上下文）</option></select>
+    <div id="estimate" class="estimate"></div>
+    <input id="dirInput" placeholder="或直接輸入專案目錄，例如 D:\Develop\xxx">
+    <select id="engineSel"></select>
+    <input id="nameInput" placeholder="與會名稱（預設為資料夾名）">
+    <button id="joinBtn" class="primary">加入會議</button>
+
+    <h3>與會者</h3>
+    <div id="participants" class="participants"></div>
+
+    <div class="side-bottom">
+      <a class="btn" href="/api/export">匯出會議紀錄 (.md)</a>
+      <button id="clearBtn">清空會議（保留與會者）</button>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <label>議題</label>
+      <input id="topicInput" placeholder="這場會議要討論什麼？">
+      <button id="topicBtn">設定</button>
+      <span id="totalUsage" class="usage-total" title="訂閱帳號不會另外扣款，消耗的是額度；金額只有 Claude 提供，是照 API 價格算的估計值"></span>
+      <button id="endBtn" class="primary">結束會議並寫入決議</button>
+    </header>
+
+    <section id="messages" class="messages"></section>
+
+    <footer class="composer">
+      <div id="chips" class="chips"></div>
+      <textarea id="textInput" placeholder="輸入問題，用 @專案名稱 指定問誰，沒指定就全員回答（Ctrl+Enter 送出）"></textarea>
+      <div class="controls">
+        <label>模式</label>
+        <select id="modeSel">
+          <option value="relay">@指定 / 全員各答一次，之後依 @ 自動轉問</option>
+          <option value="direct">只回答被問到的，不自動轉問</option>
+        </select>
+        <label>回答長度</label>
+        <select id="lengthSel">
+          <option value="brief">重點（200 字內）</option>
+          <option value="normal">一般（500 字內）</option>
+          <option value="detail">詳細</option>
+        </select>
+        <label>模型</label>
+        <select id="modelSel">
+          <option value="">預設</option>
+          <option value="sonnet">Sonnet</option>
+          <option value="opus">Opus</option>
+          <option value="haiku">Haiku</option>
+        </select>
+        <label title="發言的模型遇到難題時，諮詢更強的模型；只對 Claude 有效，等級要不低於上面的模型">Advisor</label>
+        <select id="advisorSel">
+          <option value="">不用</option>
+          <option value="sonnet">Sonnet</option>
+          <option value="opus">Opus</option>
+          <option value="fable">Fable</option>
+        </select>
+        <label>輪數</label>
+        <input id="roundsInput" type="number" min="1" max="5" value="1">
+        <label>本次最多發言</label>
+        <input id="maxInput" type="number" min="1" max="30" value="8">
+        <span id="status" class="status"></span>
+        <button id="stopBtn" disabled>停止</button>
+        <button id="sendBtn" class="primary">送出</button>
+      </div>
+    </footer>
+  </main>
+</div>
+<script src="vendor/mermaid.min.js"></script>
+<script src="avatar.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
