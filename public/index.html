@@ -18,11 +18,21 @@
     <select id="engineSel"></select>
     <select id="modelSel" title="這位與會者用的模型；清單是會議室啟動時從各家 CLI 讀到的"></select>
     <select id="advisorSel" title="發言的模型遇到難題時，諮詢更強的模型；只有 Claude 能用，等級要不低於上面的模型"></select>
+    <div id="mcpBox" class="mcp-box"></div>
     <input id="nameInput" placeholder="與會名稱（預設為資料夾名）">
     <button id="joinBtn" class="primary">加入會議</button>
 
     <h3>與會者</h3>
     <div id="participants" class="participants"></div>
+
+    <details class="access">
+      <summary>允許讀取的資料夾 <span id="accessCount"></span></summary>
+      <div class="hint">在訊息裡貼資料夾的完整路徑（例如 D:\Project\xxx\docs），就會開放給這場會議的與會者讀取，只能讀不能改。</div>
+      <div id="grantList"></div>
+      <label for="baseDirsInput">常駐白名單（每場會議都有效，一行一個資料夾）</label>
+      <textarea id="baseDirsInput" rows="3" placeholder="D:\Project\共用文件"></textarea>
+      <button id="saveBaseBtn">儲存常駐白名單</button>
+    </details>
 
     <div class="side-bottom">
       <a class="btn" href="/api/export">匯出會議紀錄 (.md)</a>
@@ -67,6 +77,17 @@
     </footer>
   </main>
 </div>
+<dialog id="permDlg" class="perm-dlg">
+  <p id="permTitle"></p>
+  <div id="permPath" class="perm-path"></div>
+  <pre id="permContent" class="perm-content"></pre>
+  <p id="permMore" class="tour-step"></p>
+  <div class="tour-actions perm-actions">
+    <button id="permSession" class="primary" data-decision="session">允許，這場會議都不再問</button>
+    <button data-decision="once">只允許這次</button>
+    <button data-decision="deny">拒絕</button>
+  </div>
+</dialog>
 <script src="vendor/mermaid.min.js"></script>
 <script src="avatar.js"></script>
 <script src="app.js"></script>

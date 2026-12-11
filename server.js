@@ -1,12 +1,41 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
-const { Meeting } = require('./lib/meeting');
+const { Meeting, ENGINES } = require('./lib/meeting');
 const { listProjects } = require('./lib/sessions');
 const agy = require('./lib/agy');
 const codex = require('./lib/codex');
-const { detectEngines, isUsable, validateModel } = require('./lib/engines');
-const { estimateSession } = require('./lib/usage');
+const { refreshEngines, detectEngines, isUsable, validateModel, recommendedModel } = require('./lib/engines');
+const { estimateSession, sourceCostTotal } = require('./lib/usage');
+const { summarize, cachedSummary } = require('./lib/summary');
+const { saveBaseDirs } = require('./lib/access');
+const mcp = require('./lib/mcp');
+
+let enginesReady = refreshEngines();
+
+/**
+ * 這家 AI 不能用的原因，給錯誤訊息用
+ * @param {string} id
+ */
+function unusableReason(id) {
+  const e = detectEngines().find((x) => x.id === id);
+  return !e ? '會議室不支援' : !e.installed ? '沒安裝' : e.error || '會議室還不支援';
+}
+
+/**
+ * 帶入舊對話時先由原本那家 AI 整理摘要；同一場舊對話沒更新就重用上次的摘要
+ * @param {any} b
+ */
+async function summaryFor(b) {
+  const src = b.sessionEngine;
+  if (!ENGINES[src]) throw new Error('不知道這場舊對話是哪一家 AI 的，請重新選一次');
+  if (!isUsable(src)) throw new Error(`這場舊對話是 ${src} 的，要由 ${src} 整理摘要，但這台的 ${src} 現在不能用：${unusableReason(src)}`);
+  if (!b.sourceDir || !fs.existsSync(b.sourceDir)) throw new Error(`找不到這場舊對話的專案資料夾：${b.sourceDir || '（沒給）'}`);
+  const r = await summarize({ engine: src, id: b.sessionId, cwd: b.sourceDir, runner: ENGINES[src], model: recommendedModel(src) });
+  const usage = r.usage ? { ...r.usage } : null;
+  if (usage && usage.costTotal != null) usage.costUsd = Math.max(0, usage.costTotal - sourceCostTotal(src, b.sessionId));
+  return { summary: r.text, summaryUsage: usage };
+}
 
 function allProjects() {
   const hide = new Set(meeting.createdSessions.keys());
@@ -70,28 +99,42 @@ function runInBackground(job) {
 const routes = {
   'GET /api/projects': async () => allProjects(),
   'GET /api/engines': async () => detectEngines(),
-  'POST /api/estimate': async (b) => estimateSession(b.engine, b.id),
-  'POST /api/engines/refresh': async () => detectEngines(true),
+  'POST /api/estimate': async (b) => {
+    let cached = false;
+    try { cached = Boolean(cachedSummary(b.engine, b.id)); } catch { cached = false; }
+    return { ...estimateSession(b.engine, b.id), cached };
+  },
+  'POST /api/engines/refresh': async () => { enginesReady = refreshEngines(); return enginesReady; },
   'GET /api/state': async () => meeting.snapshot(),
   'POST /api/topic': async (b) => { meeting.setTopic(b.topic); return { ok: true }; },
   'POST /api/participants': async (b) => {
     const engine = b.engine || 'claude';
-    if (!isUsable(engine)) {
-      const e = detectEngines().find((x) => x.id === engine);
-      const why = !e ? '會議室不支援' : !e.installed ? '沒安裝' : e.error || '會議室還不支援';
-      throw new Error(`這台電腦不能用 ${engine} 參加：${why}`);
-    }
-    if (b.sessionId && b.sessionEngine !== engine) {
-      throw new Error(`選的舊對話是 ${b.sessionEngine || '不明 AI'} 的，不能用 ${engine} 接續；要用 ${engine} 參加請選「新 session」`);
-    }
+    if (!isUsable(engine)) throw new Error(`這台電腦不能用 ${engine} 參加：${unusableReason(engine)}`);
     validateModel(engine, b.model, b.advisor);
-    meeting.addParticipant({ ...b, engine });
+    b.mcp = mcp.validate(engine, b.dir, b.mcp);
+    const extra = b.sessionId ? await summaryFor(b) : {};
+    meeting.addParticipant({ ...b, engine, ...extra });
     return { ok: true };
   },
   'POST /api/participants/remove': async (b) => { meeting.removeParticipant(b.id); return { ok: true }; },
   'POST /api/send': async (b) => {
     if (meeting.running) throw new Error('會議還在進行，等目前的發言結束或按停止');
     runInBackground(meeting.send(b));
+    return { ok: true };
+  },
+  'POST /api/mcp': async (b) => ({
+    supported: b.engine !== 'agy',
+    servers: mcp.listFor(b.engine, b.dir).map((s) => ({ name: s.name, detail: s.detail })),
+  }),
+  'POST /api/access/base': async (b) => {
+    const dirs = saveBaseDirs(Array.isArray(b.dirs) ? b.dirs : String(b.dirs || '').split(/\r?\n/));
+    meeting.emit();
+    return { dirs };
+  },
+  'POST /api/access/revoke': async (b) => { meeting.revokeGrant(b.dir); return { ok: true }; },
+  'POST /api/permission': async (b) => {
+    if (!['session', 'once', 'deny'].includes(b.decision)) throw new Error('不認得的決定');
+    meeting.decide(b.id, b.decision);
     return { ok: true };
   },
   'POST /api/stop': async () => { meeting.stop(); return { ok: true }; },
@@ -124,6 +167,7 @@ const server = http.createServer(async (req, res) => {
   const handler = routes[`${req.method} ${url.pathname}`];
   if (handler) {
     try {
+      await enginesReady;
       const body = req.method === 'POST' ? await readBody(req) : {};
       sendJson(res, 200, await handler(body));
     } catch (e) {
@@ -152,8 +196,9 @@ process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
 process.on('SIGHUP', shutdown);
 
-server.listen(PORT, HOST, () => {
-  console.log(`會議室已啟動：http://${HOST}:${PORT}`);
+server.listen(PORT, HOST, async () => {
+  console.log(`會議室已啟動：http://${HOST}:${PORT}（正在檢查各家 AI…）`);
+  await enginesReady;
   for (const e of detectEngines()) {
     const state = !e.installed ? '沒安裝'
       : !e.runnable ? `找到了但無法執行（${e.path}）：${e.error}`

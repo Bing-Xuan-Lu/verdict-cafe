@@ -193,10 +193,14 @@ async function onSessionChange() {
   box.textContent = "估算中…";
   try {
     const est = await api("/api/estimate", { engine: p.engine, id });
+    if (est.cached) {
+      box.textContent = "這場對話已經整理過摘要，直接帶入摘要，不用再讀一次舊對話。";
+      return;
+    }
     const heavy = est.perTurn >= 100000;
     box.className = "estimate" + (heavy ? " heavy" : "");
-    box.textContent = `帶入這場對話，每次發言約載入 ${fmtTokens(est.perTurn)} token（${est.method}）。` +
-      (heavy ? "對話很長，只是問現況時建議改用新 session。" : "");
+    const codexNote = p.engine === 'codex' ? `Codex 回答一次內部會呼叫模型好幾次，實際可能是 ${fmtTokens(est.perTurn * 2)}～${fmtTokens(est.perTurn * 4)}；` : '';
+    box.textContent = `帶入時會先讓 ${ENGINE_LABEL[p.engine]} 讀一次這場對話整理成摘要，約用 ${fmtTokens(est.perTurn)} token（${est.method}），${codexNote}只在第一次付；之後開會每次發言只多帶摘要，約 1～2k token。`;
   } catch (e) {
     box.textContent = "";
   }
@@ -214,7 +218,6 @@ function onProjectChange() {
   $('nameInput').placeholder = `與會名稱（預設 ${p.name}）`;
   sel.innerHTML += p.sessions.map((s) =>
     `<option value="${s.id}">${esc(s.title)}｜${ago(s.mtime)}｜${(s.size / 1048576).toFixed(1)}MB</option>`).join('');
-  syncSessionsToEngine();
 }
 
 const ENGINE_LABEL = { claude: 'Claude', agy: 'agy', codex: 'Codex' };
@@ -242,41 +245,60 @@ function syncModelsToEngine() {
 }
 
 /**
- * 舊對話只能由產生它的 AI 接續；參加方式跟專案的 AI 不同時，把舊對話鎖起來只留新 session
+ * 依參加方式與專案資料夾抓這位與會者可以用的 MCP；切換時保留還在清單裡的勾選
  */
-function syncSessionsToEngine() {
-  const p = projects[$('projectSel').value];
-  const sel = $('sessionSel');
-  if (!p) return;
-  const mismatch = p.engine !== $('engineSel').value;
-  [...sel.options].forEach((o) => { if (o.value) o.disabled = mismatch; });
-  sel.options[0].text = mismatch
-    ? `新 session（這些是 ${ENGINE_LABEL[p.engine]} 的對話，用 ${ENGINE_LABEL[$('engineSel').value] || $('engineSel').value} 參加只能開新的）`
-    : '新 session（不帶對話上下文）';
-  if (mismatch && sel.value) {
-    sel.value = '';
-    onSessionChange();
-  }
+async function loadMcp() {
+  const box = $('mcpBox');
+  const engine = $('engineSel').value;
+  const dir = $('dirInput').value.trim();
+  const checked = new Set(selectedMcp());
+  let r;
+  try { r = await api('/api/mcp', { engine, dir }); } catch { box.innerHTML = ''; return; }
+  if (engine !== $('engineSel').value || dir !== $('dirInput').value.trim()) return;
+  if (!r.supported) { box.innerHTML = '<div>可用 MCP：agy 會議室還沒支援</div>'; return; }
+  if (!r.servers.length) { box.innerHTML = `<div>可用 MCP：${dir ? '這個專案沒有設定 MCP' : '先選專案'}</div>`; return; }
+  box.innerHTML = '<div>可用 MCP（預設不開，開了會多用額度）：</div>' + r.servers.map((s) =>
+    `<label title="${esc(s.detail)}"><input type="checkbox" value="${esc(s.name)}" ${checked.has(s.name) ? 'checked' : ''}>${esc(s.name)}<span class="detail">${esc(s.detail)}</span></label>`).join('')
+    + '<div class="warn" id="mcpWarn" hidden>MCP 工具由 AI 直接呼叫，會議室擋不住會改東西的工具（寫資料庫、上傳、部署），也不會跳權限框。只開你信任的。</div>';
+  syncMcpWarn();
+}
+
+function selectedMcp() {
+  return [...document.querySelectorAll('#mcpBox input:checked')].map((i) => i.value);
+}
+
+function syncMcpWarn() {
+  const w = $('mcpWarn');
+  if (w) w.hidden = !selectedMcp().length;
 }
 
 async function join() {
   const dir = $('dirInput').value.trim();
   if (!dir) return showError(new Error('先選專案或輸入資料夾'));
   const sel = $('sessionSel');
+  const project = projects[$('projectSel').value];
   const sessionId = sel.value || null;
   const sessionTitle = sessionId ? sel.options[sel.selectedIndex].text.split('｜')[0] : '';
-  const sessionEngine = sessionId ? projects[$('projectSel').value]?.engine || null : null;
+  const btn = $('joinBtn');
+  const label = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = sessionId ? '整理舊對話摘要中…（第一次約 1～2 分鐘）' : '加入中…';
   try {
     const modelSel = $('modelSel');
     await api('/api/participants', {
-      dir, name: $('nameInput').value.trim(), sessionId, sessionTitle, sessionEngine, engine: $('engineSel').value,
+      dir, name: $('nameInput').value.trim(), sessionId, sessionTitle,
+      sessionEngine: sessionId ? project?.engine || null : null, sourceDir: sessionId ? project?.cwd || null : null,
+      engine: $('engineSel').value,
       model: modelSel.value, modelLabel: modelSel.options[modelSel.selectedIndex]?.text || '', advisor: $('advisorSel').disabled ? '' : $('advisorSel').value,
+      mcp: selectedMcp(),
     });
     $('nameInput').value = '';
-    $('projectSel').value = '';
-    $('dirInput').value = '';
-    onProjectChange();
-  } catch (e) { showError(e); }
+  } catch (e) {
+    showError(e);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = label;
+  }
 }
 
 function renderParticipants() {
@@ -287,8 +309,8 @@ function renderParticipants() {
         <div class="info">
           <div class="name">@${esc(p.name)} <span class="engine ${p.engine}">${({ claude: 'Claude', agy: 'agy', codex: 'Codex' })[p.engine] || p.engine}</span></div>
           <div class="dir" title="${esc(p.dir)}">${esc(p.dir)}</div>
-          <div class="src">${p.sourceSession ? '帶入：' + esc(p.sourceTitle || p.sourceSession) : '新 session'}${p.turns ? `｜發言 ${p.turns} 次` : ''}</div>
-          <div class="src">模型：${esc(p.modelLabel || '預設')}${p.advisor ? `｜Advisor：${esc(p.advisor)}` : ''}</div>
+          <div class="src">${p.sourceTitle ? `帶入摘要：${esc(p.sourceTitle)}${p.sourceEngine && p.sourceEngine !== p.engine ? `（${ENGINE_LABEL[p.sourceEngine]} 的對話）` : ''}` : '新 session'}${p.turns ? `｜發言 ${p.turns} 次` : ''}</div>
+          <div class="src">模型：${esc(p.modelLabel || '預設')}${p.advisor ? `｜Advisor：${esc(p.advisor)}` : ''}${p.mcp && p.mcp.length ? `｜MCP：${esc(p.mcp.join('、'))}` : ''}</div>
           ${p.usage && p.usage.context ? `<div class="src">${fmtUsage(p.usage)}</div>` : ''}
         </div>
         <button class="x" data-remove="${p.id}" title="移出會議">✕</button>
@@ -319,8 +341,54 @@ function renderMessages() {
   drawMermaid();
 }
 
+/**
+ * 畫「允許讀取的資料夾」：這場會議開放的可以收回，常駐白名單在使用者沒在編輯時才更新
+ */
+function renderAccess() {
+  const acc = state.access || { base: [], granted: [] };
+  const total = acc.base.length + acc.granted.length;
+  $('accessCount').textContent = total ? `（${total}）` : '';
+  const writable = acc.writable || [];
+  const row = (d, tag) => `<div class="grant"><span title="${esc(d)}">${tag}${esc(d)}</span><button class="x" data-revoke="${esc(d)}" title="收回">✕</button></div>`;
+  $('grantList').innerHTML = acc.granted.length || writable.length
+    ? '<div>這場會議開放的：</div>' + acc.granted.map((d) => row(d, '讀｜')).join('') + writable.map((d) => row(d, '寫 md｜')).join('')
+    : '<div>這場會議還沒開放其他資料夾。各專案的 docs 資料夾本來就能寫 md。</div>';
+  const box = $('baseDirsInput');
+  if (document.activeElement !== box && !box.dataset.dirty) box.value = acc.base.join('\n');
+}
+
+/**
+ * 有 AI 申請讀寫時跳出權限框，一次處理一個
+ */
+function renderPermission() {
+  const dlg = $('permDlg');
+  const list = state.pending || [];
+  const r = list[0];
+  document.title = r ? `（等你決定）AI 會議室` : 'AI 會議室';
+  if (!r) {
+    if (dlg.open) dlg.close();
+    dlg.dataset.id = '';
+    return;
+  }
+  if (dlg.open && dlg.dataset.id === r.id) return;
+  dlg.dataset.id = r.id;
+  const isWrite = r.kind === 'write';
+  $('permTitle').textContent = isWrite ? `@${r.name} 想${r.exists ? '覆寫' : '新增'}這個檔案：` : `@${r.name} 想讀取這個資料夾：`;
+  $('permPath').textContent = r.path;
+  $('permContent').hidden = !isWrite;
+  $('permContent').textContent = r.content || '';
+  $('permSession').textContent = isWrite ? '允許，這場會議寫到這個資料夾都不再問' : '允許，這場會議都不再問';
+  $('permMore').textContent = [
+    isWrite && r.exists ? '覆寫前會把舊版備份到會議室的 data/backups。' : '',
+    list.length > 1 ? `後面還有 ${list.length - 1} 個申請。` : '',
+  ].filter(Boolean).join('');
+  if (!dlg.open) dlg.showModal();
+}
+
 function render() {
   renderParticipants();
+  renderAccess();
+  renderPermission();
   renderMessages();
   $('totalUsage').textContent = state.usage && state.usage.context ? `本場 ${fmtUsage(state.usage)}` : '';
   $('status').textContent = state.running ? (state.status || '進行中…') : '';
@@ -366,9 +434,11 @@ function restoreControls() {
   }
 }
 
-$('projectSel').addEventListener('change', () => { onProjectChange(); onSessionChange(); });
+$('projectSel').addEventListener('change', () => { onProjectChange(); onSessionChange(); loadMcp(); });
 $('sessionSel').addEventListener('change', onSessionChange);
-$('engineSel').addEventListener('change', () => { syncSessionsToEngine(); syncModelsToEngine(); });
+$('engineSel').addEventListener('change', () => { syncModelsToEngine(); loadMcp(); });
+$('dirInput').addEventListener('change', loadMcp);
+$('mcpBox').addEventListener('change', syncMcpWarn);
 $('joinBtn').addEventListener('click', join);
 $('sendBtn').addEventListener('click', send);
 $('stopBtn').addEventListener('click', () => api('/api/stop', {}).catch(showError));
@@ -384,6 +454,30 @@ $('endBtn').addEventListener('click', () => {
   if (confirm('結束會議？每個專案會整理自己的決議與待辦，寫入該專案的 docs/meetings/。')) {
     api('/api/end', {}).catch(showError);
   }
+});
+$('permDlg').addEventListener('cancel', (e) => e.preventDefault());
+$('permDlg').addEventListener('click', async (e) => {
+  const decision = e.target.closest('[data-decision]')?.dataset.decision;
+  if (!decision) return;
+  const dlg = $('permDlg');
+  try {
+    await api('/api/permission', { id: dlg.dataset.id, decision });
+    dlg.close();
+    dlg.dataset.id = '';
+    render();
+  } catch (err) { showError(err); }
+});
+$('grantList').addEventListener('click', (e) => {
+  const dir = e.target.closest('[data-revoke]')?.dataset.revoke;
+  if (dir) api('/api/access/revoke', { dir }).catch(showError);
+});
+$('baseDirsInput').addEventListener('input', () => { $('baseDirsInput').dataset.dirty = '1'; });
+$('saveBaseBtn').addEventListener('click', async () => {
+  try {
+    const { dirs } = await api('/api/access/base', { dirs: $('baseDirsInput').value });
+    delete $('baseDirsInput').dataset.dirty;
+    $('baseDirsInput').value = dirs.join('\n');
+  } catch (e) { showError(e); }
 });
 $('participants').addEventListener('click', (e) => {
   const id = e.target.closest('[data-remove]')?.dataset.remove;
@@ -474,5 +568,5 @@ document.addEventListener('keydown', (e) => {
 
 restoreControls();
 connect();
-loadEngines().then(loadProjects).catch(showError);
+Promise.all([loadEngines(), loadProjects()]).then(loadMcp).catch(showError);
 if (!localStorage.getItem(TOUR_KEY)) startTour();

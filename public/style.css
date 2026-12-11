@@ -32,6 +32,20 @@ button.primary:hover:not(:disabled) { background: #b4553a; }
 .person .x { border: none; background: none; width: auto; padding: 2px 6px; color: #999; }
 .avatar { width: 40px; height: 40px; border-radius: 50%; flex: none; background: #eef1f6; }
 .side-bottom { display: flex; flex-direction: column; gap: 8px; }
+.mcp-box { font-size: 12px; color: #6b6f7b; line-height: 1.6; }
+.mcp-box:empty { display: none; }
+.mcp-box label { display: flex; align-items: center; gap: 6px; color: #1f2430; }
+.mcp-box label input { width: auto; }
+.mcp-box .detail { color: #9aa0aa; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+.mcp-box .warn { color: #a2391c; }
+.access { border: 1px solid #ece6e1; border-radius: 10px; padding: 8px 10px; font-size: 12px; color: #6b6f7b; }
+.access summary { cursor: pointer; font-weight: 600; color: #1f2430; }
+.access[open] { display: flex; flex-direction: column; gap: 6px; }
+.access .hint { line-height: 1.5; }
+.access textarea { width: 100%; resize: vertical; font-size: 12px; }
+.grant { display: flex; align-items: center; gap: 4px; }
+.grant span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.grant .x { border: none; background: none; width: auto; padding: 0 4px; color: #999; }
 
 .main { display: flex; flex-direction: column; min-height: 0; }
 .topbar { display: flex; align-items: center; gap: 8px; padding: 12px 18px; background: #fff; border-bottom: 1px solid #ece6e1; }
@@ -78,14 +92,20 @@ button.primary:hover:not(:disabled) { background: #b4553a; }
   box-shadow: 0 0 0 4px #c96442, 0 0 0 9999px rgba(20, 22, 30, .55);
   border-radius: 8px;
 }
-.tour-tip {
+.tour-tip, .perm-dlg {
   position: fixed; z-index: 1002; width: 320px; max-width: calc(100vw - 16px);
   background: #fff; border-radius: 12px; padding: 14px 16px;
   box-shadow: 0 12px 32px rgba(0, 0, 0, .25); line-height: 1.7;
 }
-.tour-tip p { margin: 0 0 10px; }
+.tour-tip p, .perm-dlg p { margin: 0 0 10px; }
 .tour-actions { display: flex; align-items: center; gap: 8px; }
 .tour-step { flex: 1; font-size: 12px; color: #8a8f99; }
 .tour-actions button { padding: 6px 12px; }
+
+.perm-dlg { width: 600px; border: none; }
+.perm-dlg::backdrop { background: rgba(20, 22, 30, .55); }
+.perm-path { font-family: Consolas, monospace; font-size: 13px; background: #f3f1ef; border-radius: 6px; padding: 6px 8px; margin-bottom: 8px; overflow-wrap: anywhere; }
+.perm-content { max-height: 40vh; overflow: auto; background: #f6f6f8; border-radius: 6px; padding: 8px; font-size: 12px; white-space: pre-wrap; margin: 0 0 8px; }
+.perm-actions { flex-wrap: wrap; }
 
 .empty { color: #9aa0aa; text-align: center; margin-top: 18vh; line-height: 1.8; }
