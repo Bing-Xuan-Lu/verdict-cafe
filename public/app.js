@@ -134,14 +134,23 @@ function ago(ms) {
 async function loadEngines() {
   const engines = await api('/api/engines');
   const installed = engines.filter((e) => e.installed);
-  const usable = installed.filter((e) => e.supported);
-  $('engineSel').innerHTML = installed.map((e) => e.supported
-    ? `<option value="${e.id}">用 ${esc(e.label)} 參加</option>`
-    : `<option value="${e.id}" disabled>${esc(e.label)}（已安裝，會議室還不支援）</option>`).join('');
+  const usable = installed.filter((e) => e.supported && e.runnable && e.loggedIn);
+  const broken = installed.filter((e) => !e.runnable || !e.loggedIn);
+  const optionOf = (e) => {
+    if (!e.runnable) return `<option value="${e.id}" disabled title="${esc(e.error)}">${esc(e.label)}（找到了但無法執行）</option>`;
+    if (!e.loggedIn) return `<option value="${e.id}" disabled title="${esc(e.error)}">${esc(e.label)}（${esc(e.authLabel || '沒登入')}：${esc(e.error.match(/請(.+?)後重新啟動/)?.[1] || '請先登入')}）</option>`;
+    if (!e.supported) return `<option value="${e.id}" disabled>${esc(e.label)}（已安裝，會議室還不支援）</option>`;
+    return `<option value="${e.id}">用 ${esc(e.label)} 參加</option>`;
+  };
+  $('engineSel').innerHTML = [...usable, ...installed.filter((e) => !usable.includes(e))].map(optionOf).join('');
+  engineList = engines;
+  syncModelsToEngine();
   if (!usable.length) {
-    $('engineSel').innerHTML = '<option value="" disabled selected>這台電腦找不到可用的 AI CLI</option>';
     $('joinBtn').disabled = true;
-    showError(new Error('找不到 claude 或 agy 指令。請先安裝並登入其中一個，再重新啟動會議室。'));
+    const brokenMsg = broken.map((e) => `${e.label}（${e.path}）：${e.error}`).join('\n');
+    showError(new Error(brokenMsg
+      ? `這台電腦的 AI 都還不能用，處理好再重新啟動會議室：\n${brokenMsg}`
+      : '找不到 claude、agy 或 codex 指令。請先安裝並登入其中一個，再重新啟動會議室。'));
   }
 }
 
@@ -201,9 +210,53 @@ function onProjectChange() {
   if (!p) return;
   $('dirInput').value = p.cwd;
   if ([...$('engineSel').options].some((o) => o.value === p.engine && !o.disabled)) $('engineSel').value = p.engine;
+  syncModelsToEngine();
   $('nameInput').placeholder = `與會名稱（預設 ${p.name}）`;
   sel.innerHTML += p.sessions.map((s) =>
     `<option value="${s.id}">${esc(s.title)}｜${ago(s.mtime)}｜${(s.size / 1048576).toFixed(1)}MB</option>`).join('');
+  syncSessionsToEngine();
+}
+
+const ENGINE_LABEL = { claude: 'Claude', agy: 'agy', codex: 'Codex' };
+let engineList = [];
+
+/**
+ * 模型與 Advisor 清單跟著參加方式換成那家 AI 提供的
+ */
+function syncModelsToEngine() {
+  const engine = $('engineSel').value;
+  const models = engineList.find((e) => e.id === engine)?.models;
+  const mark = (value) => (models && value === models.recommended ? '（會議室建議）' : '');
+  const keep = $('modelSel').value;
+  $('modelSel').innerHTML = models
+    ? `<option value="">${esc(models.defaultLabel)}${mark('')}</option>` + models.options.map((o) => `<option value="${esc(o.value)}">${esc(o.label)}${mark(o.value)}</option>`).join('')
+    : '<option value="">預設</option>';
+  const sameEngine = $('modelSel').dataset.engine === engine;
+  $('modelSel').value = sameEngine && [...$('modelSel').options].some((o) => o.value === keep) ? keep : models?.recommended || '';
+  $('modelSel').dataset.engine = engine;
+  const advisors = models?.advisors || [];
+  $('advisorSel').innerHTML = advisors.length
+    ? '<option value="">Advisor：不用</option>' + advisors.map((o) => `<option value="${esc(o.value)}">Advisor：${esc(o.label)}</option>`).join('')
+    : `<option value="">Advisor：只有 Claude 能用</option>`;
+  $('advisorSel').disabled = !advisors.length;
+}
+
+/**
+ * 舊對話只能由產生它的 AI 接續；參加方式跟專案的 AI 不同時，把舊對話鎖起來只留新 session
+ */
+function syncSessionsToEngine() {
+  const p = projects[$('projectSel').value];
+  const sel = $('sessionSel');
+  if (!p) return;
+  const mismatch = p.engine !== $('engineSel').value;
+  [...sel.options].forEach((o) => { if (o.value) o.disabled = mismatch; });
+  sel.options[0].text = mismatch
+    ? `新 session（這些是 ${ENGINE_LABEL[p.engine]} 的對話，用 ${ENGINE_LABEL[$('engineSel').value] || $('engineSel').value} 參加只能開新的）`
+    : '新 session（不帶對話上下文）';
+  if (mismatch && sel.value) {
+    sel.value = '';
+    onSessionChange();
+  }
 }
 
 async function join() {
@@ -212,8 +265,13 @@ async function join() {
   const sel = $('sessionSel');
   const sessionId = sel.value || null;
   const sessionTitle = sessionId ? sel.options[sel.selectedIndex].text.split('｜')[0] : '';
+  const sessionEngine = sessionId ? projects[$('projectSel').value]?.engine || null : null;
   try {
-    await api('/api/participants', { dir, name: $('nameInput').value.trim(), sessionId, sessionTitle, engine: $('engineSel').value });
+    const modelSel = $('modelSel');
+    await api('/api/participants', {
+      dir, name: $('nameInput').value.trim(), sessionId, sessionTitle, sessionEngine, engine: $('engineSel').value,
+      model: modelSel.value, modelLabel: modelSel.options[modelSel.selectedIndex]?.text || '', advisor: $('advisorSel').disabled ? '' : $('advisorSel').value,
+    });
     $('nameInput').value = '';
     $('projectSel').value = '';
     $('dirInput').value = '';
@@ -230,6 +288,7 @@ function renderParticipants() {
           <div class="name">@${esc(p.name)} <span class="engine ${p.engine}">${({ claude: 'Claude', agy: 'agy', codex: 'Codex' })[p.engine] || p.engine}</span></div>
           <div class="dir" title="${esc(p.dir)}">${esc(p.dir)}</div>
           <div class="src">${p.sourceSession ? '帶入：' + esc(p.sourceTitle || p.sourceSession) : '新 session'}${p.turns ? `｜發言 ${p.turns} 次` : ''}</div>
+          <div class="src">模型：${esc(p.modelLabel || '預設')}${p.advisor ? `｜Advisor：${esc(p.advisor)}` : ''}</div>
           ${p.usage && p.usage.context ? `<div class="src">${fmtUsage(p.usage)}</div>` : ''}
         </div>
         <button class="x" data-remove="${p.id}" title="移出會議">✕</button>
@@ -290,8 +349,6 @@ async function send() {
       text,
       mode: $('modeSel').value,
       length: $('lengthSel').value,
-      model: $('modelSel').value,
-      advisor: $('advisorSel').value,
       rounds: Number($('roundsInput').value) || 1,
       maxTurns: Number($('maxInput').value) || 8,
     });
@@ -299,7 +356,7 @@ async function send() {
   } catch (e) { showError(e); }
 }
 
-const SAVED = ['modeSel', 'lengthSel', 'modelSel', 'advisorSel', 'roundsInput', 'maxInput'];
+const SAVED = ['modeSel', 'lengthSel', 'roundsInput', 'maxInput'];
 
 function restoreControls() {
   for (const id of SAVED) {
@@ -311,6 +368,7 @@ function restoreControls() {
 
 $('projectSel').addEventListener('change', () => { onProjectChange(); onSessionChange(); });
 $('sessionSel').addEventListener('change', onSessionChange);
+$('engineSel').addEventListener('change', () => { syncSessionsToEngine(); syncModelsToEngine(); });
 $('joinBtn').addEventListener('click', join);
 $('sendBtn').addEventListener('click', send);
 $('stopBtn').addEventListener('click', () => api('/api/stop', {}).catch(showError));
@@ -324,7 +382,7 @@ $('clearBtn').addEventListener('click', () => {
 $('endBtn').addEventListener('click', () => {
   if (!state.participants.length) return showError(new Error('沒有與會者'));
   if (confirm('結束會議？每個專案會整理自己的決議與待辦，寫入該專案的 docs/meetings/。')) {
-    api('/api/end', { model: $('modelSel').value, advisor: $('advisorSel').value }).catch(showError);
+    api('/api/end', {}).catch(showError);
   }
 });
 $('participants').addEventListener('click', (e) => {

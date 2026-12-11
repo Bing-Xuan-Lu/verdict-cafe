@@ -5,7 +5,7 @@ const { Meeting } = require('./lib/meeting');
 const { listProjects } = require('./lib/sessions');
 const agy = require('./lib/agy');
 const codex = require('./lib/codex');
-const { detectEngines, isUsable } = require('./lib/engines');
+const { detectEngines, isUsable, validateModel } = require('./lib/engines');
 const { estimateSession } = require('./lib/usage');
 
 function allProjects() {
@@ -76,7 +76,15 @@ const routes = {
   'POST /api/topic': async (b) => { meeting.setTopic(b.topic); return { ok: true }; },
   'POST /api/participants': async (b) => {
     const engine = b.engine || 'claude';
-    if (!isUsable(engine)) throw new Error(`這台電腦不能用 ${engine} 參加（沒安裝或會議室還不支援）`);
+    if (!isUsable(engine)) {
+      const e = detectEngines().find((x) => x.id === engine);
+      const why = !e ? '會議室不支援' : !e.installed ? '沒安裝' : e.error || '會議室還不支援';
+      throw new Error(`這台電腦不能用 ${engine} 參加：${why}`);
+    }
+    if (b.sessionId && b.sessionEngine !== engine) {
+      throw new Error(`選的舊對話是 ${b.sessionEngine || '不明 AI'} 的，不能用 ${engine} 接續；要用 ${engine} 參加請選「新 session」`);
+    }
+    validateModel(engine, b.model, b.advisor);
     meeting.addParticipant({ ...b, engine });
     return { ok: true };
   },
@@ -90,7 +98,7 @@ const routes = {
   'POST /api/clear': async () => { meeting.clear(); return { ok: true }; },
   'POST /api/end': async (b) => {
     if (meeting.running) throw new Error('會議還在進行，先按停止');
-    runInBackground(meeting.end({ model: b.model, advisor: b.advisor }, b.cleanup !== false));
+    runInBackground(meeting.end(b.cleanup !== false));
     return { ok: true };
   },
 };
@@ -147,8 +155,12 @@ process.on('SIGHUP', shutdown);
 server.listen(PORT, HOST, () => {
   console.log(`會議室已啟動：http://${HOST}:${PORT}`);
   for (const e of detectEngines()) {
-    const state = !e.installed ? '沒安裝' : e.supported ? `可用（${e.path}）` : `已安裝，會議室還不支援（${e.path}）`;
+    const state = !e.installed ? '沒安裝'
+      : !e.runnable ? `找到了但無法執行（${e.path}）：${e.error}`
+        : !e.loggedIn ? `已安裝，但${e.error}`
+        : e.supported ? `可用（${e.path}）` : `已安裝，會議室還不支援（${e.path}）`;
     console.log(`  ${e.label}：${state}`);
+    if (e.models) console.log(`    模型：${e.models.defaultLabel}；可選 ${e.models.options.map((o) => o.value).join('、') || '（無）'}（來源：${e.models.source}）`);
   }
   console.log('關掉這個視窗或按 Ctrl+C 就會結束會議室。');
 });

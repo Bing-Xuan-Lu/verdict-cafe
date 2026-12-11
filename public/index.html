@@ -16,6 +16,8 @@
     <div id="estimate" class="estimate"></div>
     <input id="dirInput" placeholder="或直接輸入專案目錄，例如 D:\Develop\xxx">
     <select id="engineSel"></select>
+    <select id="modelSel" title="這位與會者用的模型；清單是會議室啟動時從各家 CLI 讀到的"></select>
+    <select id="advisorSel" title="發言的模型遇到難題時，諮詢更強的模型；只有 Claude 能用，等級要不低於上面的模型"></select>
     <input id="nameInput" placeholder="與會名稱（預設為資料夾名）">
     <button id="joinBtn" class="primary">加入會議</button>
 
@@ -53,20 +55,6 @@
           <option value="brief">重點（200 字內）</option>
           <option value="normal">一般（500 字內）</option>
           <option value="detail">詳細</option>
-        </select>
-        <label>模型</label>
-        <select id="modelSel">
-          <option value="">預設</option>
-          <option value="sonnet">Sonnet</option>
-          <option value="opus">Opus</option>
-          <option value="haiku">Haiku</option>
-        </select>
-        <label title="發言的模型遇到難題時，諮詢更強的模型；只對 Claude 有效，等級要不低於上面的模型">Advisor</label>
-        <select id="advisorSel">
-          <option value="">不用</option>
-          <option value="sonnet">Sonnet</option>
-          <option value="opus">Opus</option>
-          <option value="fable">Fable</option>
         </select>
         <label>輪數</label>
         <input id="roundsInput" type="number" min="1" max="5" value="1">
