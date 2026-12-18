@@ -291,8 +291,10 @@ async function join() {
       engine: $('engineSel').value,
       model: modelSel.value, modelLabel: modelSel.options[modelSel.selectedIndex]?.text || '', advisor: $('advisorSel').disabled ? '' : $('advisorSel').value,
       mcp: selectedMcp(),
+      role: $('roleInput').value.trim(),
     });
     $('nameInput').value = '';
+    $('roleInput').value = '';
   } catch (e) {
     showError(e);
   } finally {
@@ -308,6 +310,7 @@ function renderParticipants() {
         ${makeAvatar(p.name)}
         <div class="info">
           <div class="name">@${esc(p.name)} <span class="engine ${p.engine}">${({ claude: 'Claude', agy: 'agy', codex: 'Codex' })[p.engine] || p.engine}</span></div>
+          ${p.role ? `<div class="role" title="${esc(p.role)}">角色：${esc(p.role)}</div>` : ''}
           <div class="dir" title="${esc(p.dir)}">${esc(p.dir)}</div>
           <div class="src">${p.sourceTitle ? `帶入摘要：${esc(p.sourceTitle)}${p.sourceEngine && p.sourceEngine !== p.engine ? `（${ENGINE_LABEL[p.sourceEngine]} 的對話）` : ''}` : '新 session'}${p.turns ? `｜發言 ${p.turns} 次` : ''}</div>
           <div class="src">模型：${esc(p.modelLabel || '預設')}${p.advisor ? `｜Advisor：${esc(p.advisor)}` : ''}${p.mcp && p.mcp.length ? `｜MCP：${esc(p.mcp.join('、'))}` : ''}</div>
@@ -323,13 +326,13 @@ function renderMessages() {
   const box = $('messages');
   const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 120;
   if (!state.messages.length) {
-    box.innerHTML = '<div class="empty">1. 左邊選專案、加入會議<br>2. 上面設定議題<br>3. 下面輸入問題，用 @專案 指定問誰，沒指定就全員回答<br>4. 討論完按右上角「結束會議並寫入決議」</div>';
+    box.innerHTML = '<div class="empty">1. 左邊選專案、加入會議（同一個專案要分角色，就各寫角色職責）<br>2. 上面設定議題；要做規劃就填「原始需求檔」<br>3. 下面輸入問題，用 @專案 指定問誰，沒指定就全員回答<br>4. 討論完按右上角「結束會議並寫入決議」</div>';
   } else {
     box.innerHTML = state.messages.map((m) => {
       if (m.kind === 'system') return `<div class="sys">${esc(m.text)}</div>`;
       const isHost = m.kind === 'host';
-      const who = isHost ? '主持人' : m.from;
-      return `<div class="msg ${m.kind}">
+      const who = isHost ? (m.pasted ? '主持人（貼上別的 AI 寫的）' : '主持人') : m.from;
+      return `<div class="msg ${m.kind}${m.pasted ? ' pasted' : ''}">
         ${makeAvatar(who, isHost)}
         <div><div class="meta"><b>${esc(who)}</b>${timeOf(m.time)}</div>
         <div class="bubble">${renderMarkdown(m.text)}</div>${m.usage ? `<div class="usage">${fmtUsage(m.usage)}</div>` : ''}</div></div>`;
@@ -385,8 +388,58 @@ function renderPermission() {
   if (!dlg.open) dlg.showModal();
 }
 
+/**
+ * 顯示目前設定的原始需求檔；沒設定時提醒決議不會跟原始需求對照
+ */
+function renderRequirements() {
+  const reqs = state.requirements || [];
+  const box = $('reqState');
+  box.className = 'req-state' + (reqs.length ? '' : ' missing');
+  box.textContent = reqs.length ? `已設定 ${reqs.length} 份` : '還沒設定：決議不會跟你的需求逐條對照';
+  box.title = reqs.map((r) => `${r.path}（${r.size} 字）`).join('\n');
+  const input = $('reqInput');
+  if (document.activeElement !== input && !input.dataset.dirty) input.value = reqs.map((r) => r.path).join('\n');
+}
+
+const STEPS = { waiting: '還沒開始', running: '進行中', paused: '暫停中', ended: '已結束' };
+let thinkingSince = {};
+
+/**
+ * 會議現在在哪一步，以及一句話講清楚在等誰
+ */
+function meetingStatus() {
+  const { messages, participants, pending = [] } = state;
+  const last = messages[messages.length - 1];
+  const rounds = messages.filter((m) => m.kind === 'host').length;
+  const since = {};
+  for (const p of participants) if (p.busy && !p.queued) since[p.id] = thinkingSince[p.id] || p.busySince || Date.now();
+  thinkingSince = since;
+  if (pending.length) return ['paused', `等你同意：@${pending[0].name} 想${pending[0].kind === 'read' ? '讀取' : '寫入'} ${pending[0].path}`];
+  if (state.running) {
+    const clock = (ms) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
+    const thinking = participants.filter((p) => since[p.id]).map((p) => `@${p.name}（${clock(Date.now() - since[p.id])}）`).join('、');
+    const queued = participants.filter((p) => p.queued).map((p) => `@${p.name}`).join('、');
+    const doing = [thinking && `${thinking}${/整理決議中/.test(state.status) ? '正在寫決議' : '正在想'}`, queued && `${queued} 在排隊`].filter(Boolean).join('，');
+    return ['running', `第 ${rounds} 輪，${doing || '正在換下一位'}`];
+  }
+  if (/的決議已寫入/.test(last?.text || '')) return ['ended', '決議已寫好，會議室還開著，可以關掉了'];
+  if (!rounds) return ['waiting', participants.length ? `${participants.length} 位 AI 已入座，等你問第一個問題` : '還沒有 AI 入座，先從左邊加入'];
+  const minutes = Math.floor((Date.now() - last.time) / 60000);
+  return ['paused', `第 ${rounds} 輪${last.text === '主持人停止了這一輪' ? '被按了停止' : '大家都講完了'}，現在沒有人在講，已經停了 ${minutes < 1 ? '不到 1' : minutes} 分鐘。在下面提問就會繼續`];
+}
+
+function renderMeetingStatus() {
+  const [step, text] = meetingStatus();
+  const box = $('meetStatus');
+  box.className = `meet-status ${step}`;
+  const html = `<ol>${Object.entries(STEPS).map(([key, label]) => `<li${key === step ? ' aria-current="step"' : ''}>${label}</li>`).join('')}</ol><p>${esc(text)}</p>`;
+  if (box.innerHTML !== html) box.innerHTML = html;
+}
+
 function render() {
+  renderMeetingStatus();
   renderParticipants();
+  renderRequirements();
   renderAccess();
   renderPermission();
   renderMessages();
@@ -404,8 +457,13 @@ function connect() {
     state = JSON.parse(ev.data);
     render();
   };
+  es.addEventListener('closed', () => {
+    es.close();
+    clearInterval(statusTimer);
+    document.body.innerHTML = '<p style="padding:40px;text-align:center;font-size:18px">會議室已關閉，可以關掉這個分頁。<br>要再開會，雙擊 start.bat，或請 AI 幫你開。</p>';
+  });
   es.onerror = () => {
-    $('status').textContent = '跟會議室伺服器斷線，確認 start.bat 的視窗還開著';
+    $('status').textContent = '跟會議室斷線了，可能已經被關掉；雙擊 start.bat 可以重新打開';
   };
 }
 
@@ -419,8 +477,10 @@ async function send() {
       length: $('lengthSel').value,
       rounds: Number($('roundsInput').value) || 1,
       maxTurns: Number($('maxInput').value) || 8,
+      pasted: $('pastedChk').checked,
     });
     $('textInput').value = '';
+    $('pastedChk').checked = false;
   } catch (e) { showError(e); }
 }
 
@@ -446,8 +506,18 @@ $('topicBtn').addEventListener('click', () => {
   const topic = $('topicInput').value.trim();
   if (topic) api('/api/topic', { topic }).catch(showError);
 });
+$('reqInput').addEventListener('input', () => { $('reqInput').dataset.dirty = '1'; });
+$('reqBtn').addEventListener('click', async () => {
+  try {
+    await api('/api/requirements', { files: $('reqInput').value });
+    delete $('reqInput').dataset.dirty;
+  } catch (e) { showError(e); }
+});
 $('clearBtn').addEventListener('click', () => {
   if (confirm('清空所有發言？與會者會保留，但他們在會議裡的記憶也會一起重來。')) api('/api/clear', {}).catch(showError);
+});
+$('shutdownBtn').addEventListener('click', () => {
+  if (confirm('關閉會議室？會議內容會消失，要留的請先按「匯出會議紀錄」。正在發言的 AI 也會停掉。')) api('/api/shutdown', { force: true }).catch(showError);
 });
 $('endBtn').addEventListener('click', () => {
   if (!state.participants.length) return showError(new Error('沒有與會者'));
@@ -498,6 +568,7 @@ const TOUR_KEY = 'meet.tourSeen';
 const TOUR_STEPS = [
   { target: 'joinBtn', text: '先在上面選一個最近用過的專案，再選要帶入哪一場對話（或用新 session），按這裡加入會議。可以加好幾個專案，下拉選單只會列出這台電腦有裝的 AI。' },
   { target: 'topicInput', text: '在這裡寫這場會議要討論什麼，按「設定」。每個與會者發言前都會看到議題。' },
+  { target: 'reqInput', text: '要做規劃就先填你自己寫的需求檔。與會者會逐條讀完，散會時每一條都要寫出下落；原始需求沒寫的功能只會列成「AI 提議」，不會混進決議。' },
   { target: 'textInput', text: '輸入問題。用 @專案名稱 指定問誰，沒指定就全員回答；AI 回答裡 @ 到別人時，系統會自動轉問。Ctrl+Enter 送出。' },
   { target: 'endBtn', text: '討論完按這裡。每個專案會整理自己的決議和待辦，寫進該專案的 docs/meetings/，再回 VS Code 叫它照著做。' },
 ];
@@ -566,6 +637,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && tourIndex >= 0) endTour();
 });
 
+const statusTimer = setInterval(renderMeetingStatus, 1000);
 restoreControls();
 connect();
 Promise.all([loadEngines(), loadProjects()]).then(loadMcp).catch(showError);

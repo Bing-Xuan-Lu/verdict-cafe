@@ -20,6 +20,7 @@
     <select id="advisorSel" title="發言的模型遇到難題時，諮詢更強的模型；只有 Claude 能用，等級要不低於上面的模型"></select>
     <div id="mcpBox" class="mcp-box"></div>
     <input id="nameInput" placeholder="與會名稱（預設為資料夾名）">
+    <input id="roleInput" placeholder="角色職責（同一個專案加第二位時必填，例如：後端，負責資料來源與排程）">
     <button id="joinBtn" class="primary">加入會議</button>
 
     <h3>與會者</h3>
@@ -37,6 +38,7 @@
     <div class="side-bottom">
       <a class="btn" href="/api/export">匯出會議紀錄 (.md)</a>
       <button id="clearBtn">清空會議（保留與會者）</button>
+      <button id="shutdownBtn" title="把整個會議室程式關掉；只關分頁的話，會議室還會在背景繼續跑">關閉會議室</button>
     </div>
   </aside>
 
@@ -48,6 +50,14 @@
       <span id="totalUsage" class="usage-total" title="訂閱帳號不會另外扣款，消耗的是額度；金額只有 Claude 提供，是照 API 價格算的估計值"></span>
       <button id="endBtn" class="primary">結束會議並寫入決議</button>
     </header>
+    <div class="reqbar">
+      <label for="reqInput">原始需求檔</label>
+      <textarea id="reqInput" rows="1" placeholder="你自己寫的需求檔完整路徑，一行一個，例如 D:\Project\xxx\docs\需求.md。與會者必須逐條對照，原始需求沒寫的功能會標成「AI 提議」"></textarea>
+      <button id="reqBtn">設定</button>
+      <span id="reqState" class="req-state"></span>
+    </div>
+
+    <div id="meetStatus" class="meet-status" role="status"></div>
 
     <section id="messages" class="messages"></section>
 
@@ -59,17 +69,19 @@
         <select id="modeSel">
           <option value="relay">@指定 / 全員各答一次，之後依 @ 自動轉問</option>
           <option value="direct">只回答被問到的，不自動轉問</option>
+          <option value="blind">同時作答，這一輪互相看不到答案</option>
         </select>
         <label>回答長度</label>
         <select id="lengthSel">
           <option value="brief">重點（200 字內）</option>
-          <option value="normal">一般（500 字內）</option>
+          <option value="normal" selected>一般（500 字內）</option>
           <option value="detail">詳細</option>
         </select>
         <label>輪數</label>
         <input id="roundsInput" type="number" min="1" max="5" value="1">
         <label>本次最多發言</label>
         <input id="maxInput" type="number" min="1" max="30" value="8">
+        <label class="pasted-opt" title="勾了之後，與會者會知道這段不是你親口講的需求，裡面原始需求沒寫的功能只算 AI 提議"><input id="pastedChk" type="checkbox">這段是貼上別的 AI 寫的</label>
         <span id="status" class="status"></span>
         <button id="stopBtn" disabled>停止</button>
         <button id="sendBtn" class="primary">送出</button>

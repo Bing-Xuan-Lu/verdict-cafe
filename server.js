@@ -10,6 +10,7 @@ const { estimateSession, sourceCostTotal } = require('./lib/usage');
 const { summarize, cachedSummary } = require('./lib/summary');
 const { saveBaseDirs } = require('./lib/access');
 const mcp = require('./lib/mcp');
+const rooms = require('./lib/rooms');
 
 let enginesReady = refreshEngines();
 
@@ -96,6 +97,24 @@ function runInBackground(job) {
   job.catch((e) => meeting.addMessage('主持人', e.message, 'error'));
 }
 
+/**
+ * 等這一輪講完或有權限申請才回應，只回 since 之後的新訊息，主持的 AI 不用反覆抓整場內容
+ * @param {URLSearchParams} query since＝已經看過幾則；timeout＝最多等幾秒（預設 240，上限 600）
+ */
+async function waitForRound(query) {
+  const since = Math.max(0, Number(query.get('since')) || 0);
+  const seconds = Math.min(600, Math.max(1, Number(query.get('timeout')) || 240));
+  const deadline = Date.now() + seconds * 1000;
+  while (meeting.running && !meeting.pending.length && Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+  const s = meeting.snapshot();
+  return {
+    running: s.running, status: s.status, total: s.messages.length, pending: s.pending,
+    messages: s.messages.slice(since).map(({ from, kind, text, pasted }) => ({ from, kind, text, pasted })),
+  };
+}
+
 const routes = {
   'GET /api/projects': async () => allProjects(),
   'GET /api/engines': async () => detectEngines(),
@@ -106,7 +125,10 @@ const routes = {
   },
   'POST /api/engines/refresh': async () => { enginesReady = refreshEngines(); return enginesReady; },
   'GET /api/state': async () => meeting.snapshot(),
+  'GET /api/summary': async () => meeting.summary(),
+  'GET /api/wait': async (b, query) => waitForRound(query),
   'POST /api/topic': async (b) => { meeting.setTopic(b.topic); return { ok: true }; },
+  'POST /api/requirements': async (b) => { meeting.setRequirements(b.files); return { ok: true }; },
   'POST /api/participants': async (b) => {
     const engine = b.engine || 'claude';
     if (!isUsable(engine)) throw new Error(`這台電腦不能用 ${engine} 參加：${unusableReason(engine)}`);
@@ -138,6 +160,13 @@ const routes = {
     return { ok: true };
   },
   'POST /api/stop': async () => { meeting.stop(); return { ok: true }; },
+  'POST /api/shutdown': async (b) => {
+    if (!b.force && (meeting.running || meeting.messages.length || meeting.participants.length)) {
+      throw new Error('會議室裡還有會議內容，關掉就會消失。沒有關閉；確定不要了再強制關閉（指令加 --force）');
+    }
+    setTimeout(shutdown, 200);
+    return { ok: true };
+  },
   'POST /api/clear': async () => { meeting.clear(); return { ok: true }; },
   'POST /api/end': async (b) => {
     if (meeting.running) throw new Error('會議還在進行，先按停止');
@@ -167,9 +196,9 @@ const server = http.createServer(async (req, res) => {
   const handler = routes[`${req.method} ${url.pathname}`];
   if (handler) {
     try {
-      await enginesReady;
+      if (url.pathname !== '/api/summary') await enginesReady;
       const body = req.method === 'POST' ? await readBody(req) : {};
-      sendJson(res, 200, await handler(body));
+      sendJson(res, 200, await handler(body, url.searchParams));
     } catch (e) {
       sendJson(res, 400, { error: e.message });
     }
@@ -187,16 +216,30 @@ const server = http.createServer(async (req, res) => {
   fs.createReadStream(file).pipe(res);
 });
 
-function shutdown() {
+/**
+ * 關閉會議室：停掉正在發言的 AI、通知開著的網頁、清掉會議用的暫時對話，再結束程式
+ */
+async function shutdown() {
   meeting.stop();
+  const deadline = Date.now() + 5000;
+  while (meeting.running && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 100));
+  for (const res of clients) res.end('event: closed\ndata: {}\n\n');
+  meeting.recordHistory('關閉會議室');
   meeting.cleanupAll();
+  rooms.unregister(PORT);
   process.exit(0);
 }
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
 process.on('SIGHUP', shutdown);
 
-server.listen(PORT, HOST, async () => {
+server.on('error', (e) => {
+  console.error(e.code === 'EADDRINUSE' ? `${PORT} 已經有程式在用，會議室開不起來` : e.message);
+  process.exit(1);
+});
+
+rooms.assertCanOpen(PORT).then(() => server.listen(PORT, HOST, async () => {
+  rooms.register(PORT);
   console.log(`會議室已啟動：http://${HOST}:${PORT}（正在檢查各家 AI…）`);
   await enginesReady;
   for (const e of detectEngines()) {
@@ -208,4 +251,7 @@ server.listen(PORT, HOST, async () => {
     if (e.models) console.log(`    模型：${e.models.defaultLabel}；可選 ${e.models.options.map((o) => o.value).join('、') || '（無）'}（來源：${e.models.source}）`);
   }
   console.log('關掉這個視窗或按 Ctrl+C 就會結束會議室。');
+})).catch((e) => {
+  console.error(e.message);
+  process.exit(1);
 });

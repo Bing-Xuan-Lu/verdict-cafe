@@ -1,0 +1,172 @@
+const { spawn } = require('child_process');
+const fs = require('fs');
+const path = require('path');
+
+const { FIRST_PORT, MAX_ROOMS, openRooms, describeRoom, assertCanOpen } = require('./lib/rooms');
+
+const [name, ...args] = process.argv.slice(2);
+const DEFAULT_PORT = Number(process.env.PORT || FIRST_PORT);
+let port = Number(option('--port')) || DEFAULT_PORT;
+const PARENT_AI_ENV = /^(CLAUDECODE$|CLAUDE_CODE_|CODEX_SANDBOX|CODEX_THREAD)/;
+
+const USAGE = `用法：node room.js <指令> [--port 號碼]（不給號碼就是 ${DEFAULT_PORT}）
+  start [--open]        沒開就在背景啟動，已經開著就沿用；--open 順便打開網頁
+  start --new [--open]  另外再開一間，自動挑沒人用的號碼；最多同時 ${MAX_ROOMS} 間
+  status                列出開著的會議室；加 --port 只看那一間
+  wait [--since N]      等這一輪講完或有權限申請，印出第 N 則之後的新訊息（JSON）
+  stop [--force]        關閉會議室；裡面還有會議時要加 --force
+  stop --all [--force]  關閉全部會議室`;
+
+/**
+ * 取出「--名稱 值」的值
+ * @param {string} flag
+ */
+function option(flag) {
+  const at = args.indexOf(flag);
+  return at < 0 ? undefined : args[at + 1];
+}
+
+function baseUrl() {
+  return `http://127.0.0.1:${port}`;
+}
+
+function logFile() {
+  return path.join(__dirname, 'data', `server-${port}.log`);
+}
+
+/**
+ * @param {string} api
+ * @param {object} [body] 有給就用 POST
+ */
+async function call(api, body) {
+  const res = await fetch(baseUrl() + api, body
+    ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
+    : {});
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || res.statusText);
+  return data;
+}
+
+/**
+ * 目前的會議狀態；會議室沒開回 null
+ */
+async function currentState() {
+  try {
+    return await call('/api/state');
+  } catch (e) {
+    if (e.cause?.code === 'ECONNREFUSED') return null;
+    throw new Error(`${baseUrl()} 有程式在用，但不是會議室：${e.message}`);
+  }
+}
+
+/**
+ * 在背景啟動會議室；拿掉 AI 對話留下的環境變數，會議室叫起的 AI 才不會被當成那場對話的子程序
+ */
+function launch() {
+  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !PARENT_AI_ENV.test(name)));
+  fs.mkdirSync(path.dirname(logFile()), { recursive: true });
+  const log = fs.openSync(logFile(), 'w');
+  const child = spawn(process.execPath, ['server.js'], {
+    cwd: __dirname, env: { ...env, PORT: String(port) }, detached: true, windowsHide: true, stdio: ['ignore', log, log],
+  });
+  child.unref();
+  return child;
+}
+
+/**
+ * @param {number} seconds
+ * @param {(state: object|null) => boolean} done
+ * @param {() => boolean} [gaveUp] 提早放棄的條件
+ */
+async function waitUntil(seconds, done, gaveUp = () => false) {
+  const deadline = Date.now() + seconds * 1000;
+  while (Date.now() < deadline && !gaveUp()) {
+    const state = await currentState();
+    if (done(state)) return true;
+    await new Promise((resolve) => setTimeout(resolve, 300));
+  }
+  return false;
+}
+
+function openPage() {
+  const opener = { win32: 'explorer.exe', darwin: 'open' }[process.platform] || 'xdg-open';
+  spawn(opener, [baseUrl()], { detached: true, stdio: 'ignore' }).unref();
+}
+
+/**
+ * 從預設號碼往後找第一個沒有會議室、也沒有別的程式在用的
+ */
+async function pickFreePort() {
+  for (port = FIRST_PORT; port < FIRST_PORT + 50; port++) {
+    try {
+      if (!await currentState()) return;
+    } catch {
+      continue;
+    }
+  }
+  throw new Error('找不到可用的連接埠');
+}
+
+/**
+ * @param {boolean} force
+ */
+async function closeRoom(force) {
+  await call('/api/shutdown', { force });
+  if (!await waitUntil(15, (s) => !s)) throw new Error(`已經要求關閉，但 ${baseUrl()} 15 秒內沒有關掉`);
+  console.log(`會議室已關閉：${baseUrl()}`);
+}
+
+const commands = {
+  async start() {
+    if (args.includes('--new')) await pickFreePort();
+    const running = await currentState();
+    if (!running) {
+      await assertCanOpen(port);
+      const child = launch();
+      if (!await waitUntil(60, Boolean, () => child.exitCode !== null)) {
+        throw new Error(`會議室沒有啟動成功，紀錄在 ${logFile()}：\n${fs.readFileSync(logFile(), 'utf8')}`);
+      }
+    }
+    if (args.includes('--open')) openPage();
+    console.log(`${running ? '會議室已經開著' : '會議室已啟動'}：${baseUrl()}`);
+    console.log(`要關掉：按網頁上的「關閉會議室」、雙擊 stop.bat，或執行 node room.js stop --port ${port}`);
+  },
+  async status() {
+    const rooms = (await openRooms()).filter((r) => !option('--port') || r.port === port);
+    if (!rooms.length) {
+      console.log('會議室沒開');
+      process.exitCode = 1;
+      return;
+    }
+    for (const r of rooms) console.log(`${describeRoom(r)}　${r.running ? r.status || '進行中' : '沒有人在發言'}`);
+  },
+  async wait() {
+    const since = Number(option('--since')) || 0;
+    let r;
+    do r = await call(`/api/wait?since=${since}&timeout=240`); while (r.running && !r.pending.length);
+    console.log(JSON.stringify(r, null, 1));
+  },
+  async stop() {
+    const force = args.includes('--force');
+    const targets = args.includes('--all') ? (await openRooms()).map((r) => r.port) : (await currentState()) ? [port] : [];
+    if (!targets.length) console.log('會議室本來就沒開');
+    for (port of targets) {
+      try {
+        await closeRoom(force);
+      } catch (e) {
+        console.error(`${baseUrl()}：${e.message}`);
+        process.exitCode = 2;
+      }
+    }
+  },
+};
+
+if (!commands[name]) {
+  console.log(USAGE);
+  process.exitCode = name ? 1 : 0;
+} else {
+  commands[name]().catch((e) => {
+    console.error(e.message);
+    process.exitCode = 2;
+  });
+}
