@@ -25,6 +25,11 @@
 
     <details id="joinBox" class="panel" open>
       <summary>開一台，拉專案進來</summary>
+      <div id="memberBox" class="member-box" role="group" aria-labelledby="memberLabel" hidden>
+        <span id="memberLabel">會員卡（勾選後入座，可以多選）</span>
+        <div id="memberList"></div>
+        <button id="memberSeat" type="button" class="primary" disabled>入座</button>
+      </div>
       <div id="joinCore" class="join-core">
         <div class="field">
           <label for="projectSel"><b class="step">1</b>選專案</label>
@@ -41,6 +46,7 @@
         <summary>進階設定<span id="joinMoreState" class="more-state"></span></summary>
         <div id="roleField" class="field">
           <div class="field-head"><label for="roleInput">角色職責<span id="roleMust" class="must" hidden>必填</span></label><button type="button" class="tip-btn" data-tip="role" aria-label="什麼是角色職責">?</button></div>
+          <select id="roleTemplate" aria-label="套用角色範本"></select>
           <input id="roleInput" placeholder="例如：後端，負責資料來源與排程" autocomplete="off">
         </div>
         <div class="field">
@@ -198,6 +204,7 @@
 <script src="js/markdown.js"></script>
 <script src="js/app.js"></script>
 <script src="js/join.js"></script>
+<script src="js/members.js"></script>
 <script src="js/settings.js"></script>
 <script src="js/desk.js"></script>
 <script src="js/shop.js"></script>

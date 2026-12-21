@@ -33,6 +33,7 @@ async function loadEngines() {
   engineList = engines;
   syncModelsToEngine();
   renderParticipants();
+  renderMembers();
   if (!usable.length) {
     $('joinBtn').disabled = true;
     const brokenMsg = broken.map((e) => `${e.label}（${e.path}）：${e.error}`).join('\n');
@@ -200,6 +201,7 @@ function resetJoinForm() {
   onProjectChange();
   $('nameInput').value = '';
   $('roleInput').value = '';
+  $('roleTemplate').value = '';
   $('mcpBox').innerHTML = '';
   $('joinMore').open = false;
   $('joinBox').open = false;

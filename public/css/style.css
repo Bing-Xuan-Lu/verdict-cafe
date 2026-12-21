@@ -89,6 +89,17 @@ input[type=checkbox] { width: 1.15rem; height: 1.15rem; padding: 0; flex: none; 
 .field.need label { color: var(--alarm); font-weight: 700; }
 .side .field.need input { border-color: var(--alarm); box-shadow: 0 0 0 3px rgba(255, 176, 164, .28); }
 .panel .role-alert { margin-top: .8rem; padding: .6rem .8rem; border-left: 4px solid var(--alarm); background: rgba(255, 176, 164, .12); color: var(--alarm); border-radius: 0 var(--r-s) var(--r-s) 0; overflow-wrap: anywhere; }
+.member-box { display: flex; flex-direction: column; gap: .5rem; margin-bottom: 1rem; padding-bottom: 1rem; border-bottom: 1px solid var(--booth-line); }
+.member { display: flex; align-items: flex-start; gap: .3rem; padding: .4rem 0; }
+.member label { flex: 1; min-width: 0; display: flex; align-items: flex-start; gap: .6rem; cursor: pointer; }
+.member input { margin-top: .3rem; }
+.member label > span { min-width: 0; overflow-wrap: anywhere; }
+.member-detail, .member-note { display: block; font-size: .9375rem; color: var(--room-sub); }
+.member-note { color: var(--glow); }
+.member.off label { cursor: not-allowed; }
+.member.off b { color: var(--room-sub); }
+.side .member .x { width: auto; border: 0; background: none; padding: 0 .4rem; color: var(--room-sub); }
+.side .member .x:hover { color: var(--glow); }
 .more-box { margin-top: .8rem; border-top: 1px solid var(--booth-line); padding-top: .6rem; }
 .more-box > summary { font-size: 1rem; color: var(--room-sub); }
 .more-box > .field { margin-top: .9rem; }

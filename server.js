@@ -8,6 +8,7 @@ const { summarize, cachedSummary } = require('./lib/ai/summary');
 const { saveBaseDirs } = require('./lib/infra/access');
 const mcp = require('./lib/ai/mcp');
 const rooms = require('./lib/infra/rooms');
+const { Members, checkCard } = require('./lib/infra/members');
 
 let enginesReady = refreshEngines();
 
@@ -40,6 +41,41 @@ function allProjects() {
       return [];
     }
   }).sort((a, b) => b.mtime - a.mtime);
+}
+
+const members = new Members();
+
+/**
+ * 對照這台電腦目前的狀況檢查一張會員卡
+ * @param {object} card
+ */
+function inspectCard(card) {
+  return checkCard(card, {
+    dirExists: (dir) => fs.existsSync(dir) && fs.statSync(dir).isDirectory(),
+    engineProblem: (id) => (isUsable(id) ? '' : unusableReason(id)),
+    modelsOf: (id) => detectEngines().find((e) => e.id === id)?.models,
+    mcpOf: (id, dir) => providers.get(id).mcp.listFor(dir).map((s) => s.name),
+  });
+}
+
+/**
+ * 一次讓多張會員卡入座；其中一張失敗不影響其他張
+ * @param {string[]} ids
+ */
+function seatMembers(ids) {
+  return ids.map((id) => {
+    let name = '';
+    try {
+      const saved = members.get(id);
+      name = saved.name;
+      const { card, blocked, notes } = inspectCard(saved);
+      if (blocked) throw new Error(blocked);
+      meeting.addParticipant(card);
+      return { name, ok: true, notes };
+    } catch (e) {
+      return { name, ok: false, error: e.message };
+    }
+  });
 }
 
 const HOST = '127.0.0.1';
@@ -127,6 +163,13 @@ const routes = {
     meeting.addParticipant({ ...b, engine, ...extra });
     return { ok: true };
   },
+  'GET /api/members': async () => members.list().map((saved) => {
+    const { blocked, notes } = inspectCard(saved);
+    return { ...saved, blocked, notes };
+  }),
+  'POST /api/members': async (b) => members.save(meeting.participant(b.participantId), Boolean(b.overwrite)),
+  'POST /api/members/remove': async (b) => members.remove(b.id),
+  'POST /api/members/seat': async (b) => seatMembers([].concat(b.ids || [])),
   'POST /api/participants/remove': async (b) => { meeting.removeParticipant(b.id); return { ok: true }; },
   'POST /api/participants/fresh': async (b) => { meeting.freshSession(b.id || b.name); return { ok: true }; },
   'POST /api/send': async (b) => {

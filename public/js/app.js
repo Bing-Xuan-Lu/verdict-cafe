@@ -68,6 +68,7 @@ function seatHtml(p, i) {
       </div>
       <div class="acts">
         <button class="x" data-remove="${p.id}" title="移出會議">✕</button>
+        <button class="x" data-card="${p.id}" title="存成會員卡，下次勾選就能入座" aria-label="把 @${esc(p.name)} 存成會員卡">★</button>
         ${p.turns && !p.handoff ? `<button class="x" data-fresh="${p.id}" title="換新對話：丟掉舊對話，下次發言改讀這場寫過的報告接續（上下文快滿時用）">↻</button>` : ''}
       </div>
       <div class="more">
@@ -230,6 +231,7 @@ function render() {
   applyStage();
   renderMeetingStatus();
   renderParticipants();
+  renderMembers();
   topicField.sync();
   reqField.sync();
   refreshJoin();
@@ -425,6 +427,8 @@ $('saveBaseBtn').addEventListener('click', async () => {
 $('participants').addEventListener('click', (e) => {
   const fresh = e.target.closest('[data-fresh]')?.dataset.fresh;
   if (fresh) return api('/api/participants/fresh', { id: fresh }).catch(showError);
+  const card = e.target.closest('[data-card]')?.dataset.card;
+  if (card) return saveMember(card).catch(showError);
   const id = e.target.closest('[data-remove]')?.dataset.remove;
   if (id) api('/api/participants/remove', { id }).catch(showError);
 });
