@@ -240,6 +240,7 @@ server.on('error', (e) => {
 
 rooms.assertCanOpen(PORT).then(() => server.listen(PORT, HOST, async () => {
   rooms.register(PORT);
+  rooms.purgeExpired();
   console.log(`會議室已啟動：http://${HOST}:${PORT}（正在檢查各家 AI…）`);
   await enginesReady;
   for (const e of detectEngines()) {
