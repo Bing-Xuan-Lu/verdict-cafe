@@ -2,7 +2,7 @@ const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 
-const { FIRST_PORT, MAX_ROOMS, openRooms, describeRoom, assertCanOpen } = require('./lib/rooms');
+const { FIRST_PORT, MAX_ROOMS, openRooms, describeRoom, assertCanOpen } = require('./lib/infra/rooms');
 
 const [name, ...args] = process.argv.slice(2);
 const DEFAULT_PORT = Number(process.env.PORT || FIRST_PORT);

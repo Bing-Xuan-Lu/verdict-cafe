@@ -1,27 +1,15 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
-const { Meeting, ENGINES } = require('./lib/meeting');
-const { listProjects } = require('./lib/sessions');
-const agy = require('./lib/agy');
-const codex = require('./lib/codex');
-const { refreshEngines, detectEngines, isUsable, validateModel, recommendedModel } = require('./lib/engines');
-const { estimateSession, sourceCostTotal } = require('./lib/usage');
-const { summarize, cachedSummary } = require('./lib/summary');
-const { saveBaseDirs } = require('./lib/access');
-const mcp = require('./lib/mcp');
-const rooms = require('./lib/rooms');
+const { Meeting } = require('./lib/meeting/meeting');
+const { providers } = require('./lib/providers');
+const { refreshEngines, detectEngines, isUsable, unusableReason, validateModel, recommendedModel } = require('./lib/ai/engines');
+const { summarize, cachedSummary } = require('./lib/ai/summary');
+const { saveBaseDirs } = require('./lib/infra/access');
+const mcp = require('./lib/ai/mcp');
+const rooms = require('./lib/infra/rooms');
 
 let enginesReady = refreshEngines();
-
-/**
- * 這家 AI 不能用的原因，給錯誤訊息用
- * @param {string} id
- */
-function unusableReason(id) {
-  const e = detectEngines().find((x) => x.id === id);
-  return !e ? '會議室不支援' : !e.installed ? '沒安裝' : e.error || '會議室還不支援';
-}
 
 /**
  * 帶入舊對話時先由原本那家 AI 整理摘要；同一場舊對話沒更新就重用上次的摘要
@@ -29,27 +17,29 @@ function unusableReason(id) {
  */
 async function summaryFor(b) {
   const src = b.sessionEngine;
-  if (!ENGINES[src]) throw new Error('不知道這場舊對話是哪一家 AI 的，請重新選一次');
+  if (!providers.has(src)) throw new Error('不知道這場舊對話是哪一家 AI 的，請重新選一次');
   if (!isUsable(src)) throw new Error(`這場舊對話是 ${src} 的，要由 ${src} 整理摘要，但這台的 ${src} 現在不能用：${unusableReason(src)}`);
   if (!b.sourceDir || !fs.existsSync(b.sourceDir)) throw new Error(`找不到這場舊對話的專案資料夾：${b.sourceDir || '（沒給）'}`);
-  const r = await summarize({ engine: src, id: b.sessionId, cwd: b.sourceDir, runner: ENGINES[src], model: recommendedModel(src) });
+  const provider = providers.get(src);
+  const r = await summarize({ provider, id: b.sessionId, cwd: b.sourceDir, model: recommendedModel(src) });
   const usage = r.usage ? { ...r.usage } : null;
-  if (usage && usage.costTotal != null) usage.costUsd = Math.max(0, usage.costTotal - sourceCostTotal(src, b.sessionId));
+  if (usage && usage.costTotal != null) usage.costUsd = Math.max(0, usage.costTotal - provider.sourceCostTotal(b.sessionId));
   return { summary: r.text, summaryUsage: usage };
 }
 
+/**
+ * 各家 AI 最近用過的專案；一家讀不到不影響其他家
+ */
 function allProjects() {
-  const hide = new Set(meeting.createdSessions.keys());
-  const claude = isUsable('claude') ? listProjects(hide).map((p) => ({ ...p, engine: 'claude' })) : [];
-  let agyList = [];
-  if (isUsable('agy')) {
-    try { agyList = agy.listProjects(hide); } catch { agyList = []; }
-  }
-  let codexList = [];
-  if (isUsable('codex')) {
-    try { codexList = codex.listProjects(hide); } catch { codexList = []; }
-  }
-  return [...claude, ...agyList, ...codexList].sort((a, b) => b.mtime - a.mtime);
+  const hide = meeting.hiddenSessionIds();
+  return providers.all().filter((p) => isUsable(p.id)).flatMap((p) => {
+    try {
+      return p.listProjects(hide).map((x) => ({ ...x, engine: p.id }));
+    } catch (e) {
+      console.error(`讀不到 ${p.label} 的專案清單：${e.message}`);
+      return [];
+    }
+  }).sort((a, b) => b.mtime - a.mtime);
 }
 
 const HOST = '127.0.0.1';
@@ -94,7 +84,7 @@ function readBody(req) {
  * @param {Promise} job
  */
 function runInBackground(job) {
-  job.catch((e) => meeting.addMessage('主持人', e.message, 'error'));
+  job.catch((e) => meeting.reportError(e));
 }
 
 /**
@@ -105,7 +95,7 @@ async function waitForRound(query) {
   const since = Math.max(0, Number(query.get('since')) || 0);
   const seconds = Math.min(600, Math.max(1, Number(query.get('timeout')) || 240));
   const deadline = Date.now() + seconds * 1000;
-  while (meeting.running && !meeting.pending.length && Date.now() < deadline) {
+  while (meeting.isWaitingForAi() && Date.now() < deadline) {
     await new Promise((resolve) => setTimeout(resolve, 500));
   }
   const s = meeting.snapshot();
@@ -119,9 +109,8 @@ const routes = {
   'GET /api/projects': async () => allProjects(),
   'GET /api/engines': async () => detectEngines(),
   'POST /api/estimate': async (b) => {
-    let cached = false;
-    try { cached = Boolean(cachedSummary(b.engine, b.id)); } catch { cached = false; }
-    return { ...estimateSession(b.engine, b.id), cached };
+    const provider = providers.get(b.engine);
+    return { engine: b.engine, ...provider.estimateSession(b.id), cached: Boolean(cachedSummary(provider, b.id)) };
   },
   'POST /api/engines/refresh': async () => { enginesReady = refreshEngines(); return enginesReady; },
   'GET /api/state': async () => meeting.snapshot(),
@@ -132,8 +121,8 @@ const routes = {
   'POST /api/participants': async (b) => {
     const engine = b.engine || 'claude';
     if (!isUsable(engine)) throw new Error(`這台電腦不能用 ${engine} 參加：${unusableReason(engine)}`);
-    validateModel(engine, b.model, b.advisor);
-    b.mcp = mcp.validate(engine, b.dir, b.mcp);
+    validateModel(engine, b.model);
+    b.mcp = mcp.validate(providers.get(engine), b.dir, b.mcp);
     const extra = b.sessionId ? await summaryFor(b) : {};
     meeting.addParticipant({ ...b, engine, ...extra });
     return { ok: true };
@@ -141,14 +130,23 @@ const routes = {
   'POST /api/participants/remove': async (b) => { meeting.removeParticipant(b.id); return { ok: true }; },
   'POST /api/participants/fresh': async (b) => { meeting.freshSession(b.id || b.name); return { ok: true }; },
   'POST /api/send': async (b) => {
-    if (meeting.running) throw new Error('會議還在進行，等目前的發言結束或按停止');
+    meeting.assertCanAsk();
     runInBackground(meeting.send(b));
     return { ok: true };
   },
-  'POST /api/mcp': async (b) => ({
-    supported: b.engine !== 'agy',
-    servers: mcp.listFor(b.engine, b.dir).map((s) => ({ name: s.name, detail: s.detail })),
-  }),
+  'POST /api/desk': async (b) => {
+    if (b.act === 'argue') {
+      meeting.assertCanAsk();
+      runInBackground(meeting.argue(b.id));
+    } else {
+      meeting.deskAction(b);
+    }
+    return { ok: true };
+  },
+  'POST /api/mcp': async (b) => {
+    const { supported, listFor } = providers.get(b.engine).mcp;
+    return { supported, servers: listFor(b.dir).map((s) => ({ name: s.name, detail: s.detail })) };
+  },
   'POST /api/access/base': async (b) => {
     const dirs = saveBaseDirs(Array.isArray(b.dirs) ? b.dirs : String(b.dirs || '').split(/\r?\n/));
     meeting.emit();
@@ -162,7 +160,7 @@ const routes = {
   },
   'POST /api/stop': async () => { meeting.stop(); return { ok: true }; },
   'POST /api/shutdown': async (b) => {
-    if (!b.force && (meeting.running || meeting.messages.length || meeting.participants.length)) {
+    if (!b.force && meeting.hasContent()) {
       throw new Error('會議室裡還有會議內容，關掉就會消失。沒有關閉；確定不要了再強制關閉（指令加 --force）');
     }
     setTimeout(shutdown, 200);
@@ -170,7 +168,7 @@ const routes = {
   },
   'POST /api/clear': async () => { meeting.clear(); return { ok: true }; },
   'POST /api/end': async (b) => {
-    if (meeting.running) throw new Error('會議還在進行，先按停止');
+    meeting.assertCanEnd();
     runInBackground(meeting.end(b.cleanup !== false));
     return { ok: true };
   },
@@ -188,7 +186,7 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (url.pathname === '/api/export') {
-    const name = encodeURIComponent(`會議紀錄_${(meeting.topic || 'meeting').slice(0, 30)}.md`);
+    const name = encodeURIComponent(meeting.exportName());
     res.writeHead(200, { 'Content-Type': 'text/markdown; charset=utf-8', 'Content-Disposition': `attachment; filename*=UTF-8''${name}` });
     res.end(meeting.toMarkdown());
     return;
@@ -223,7 +221,7 @@ const server = http.createServer(async (req, res) => {
 async function shutdown() {
   meeting.stop();
   const deadline = Date.now() + 5000;
-  while (meeting.running && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 100));
+  while (meeting.isRunning() && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 100));
   for (const res of clients) res.end('event: closed\ndata: {}\n\n');
   meeting.recordHistory('關閉會議室');
   meeting.cleanupAll();
