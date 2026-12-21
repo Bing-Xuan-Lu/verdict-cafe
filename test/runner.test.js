@@ -19,6 +19,7 @@ function stage(answers) {
     },
     mentionsIn: (text, except) => people.filter((p) => p.name !== except && text.includes('@' + p.name)),
     messageCount: () => 7,
+    tokensUsed: () => 0,
     say: (text) => notes.push(text),
     fail: (e) => notes.push(e.message),
     emit: () => {},
@@ -52,7 +53,7 @@ test('接力模式會轉問被 @ 的人，其他模式不會', async () => {
 });
 
 test('互相點名不會停不下來，到發言上限就停', async () => {
-  const { runner, people, order, notes } = stage({ a: Array(9).fill('換 @b 說明細節'), b: Array(9).fill('換 @a 說明細節') });
+  const { runner, people, order, notes } = stage({ a: Array(9).fill('看 a.js:1，換 @b 說明細節'), b: Array(9).fill('看 b.js:1，換 @a 說明細節') });
   await runner.ask([people[0]], { ...OPT, mode: 'relay', maxTurns: 3 });
   assert.equal(order(), 'aba');
   assert.match(notes[0], /發言上限 3 次/);

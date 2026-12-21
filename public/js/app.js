@@ -67,6 +67,7 @@ function contextLine(p) {
  * @param {object} p
  */
 function seatState(p) {
+  if (p.muted && !p.busy) return '旁聽中，你 @ 他才發言';
   if (p.queued) return '排隊中';
   if (p.busy) return p.activity ? `正在${p.activity}` : '正在想';
   return p.turns ? `待機，講過 ${p.turns} 次` : '剛開機，等你提問';
@@ -80,7 +81,7 @@ function seatHtml(p, i) {
   const source = p.sourceEngine && p.sourceEngine !== p.engine ? `（${engineLabel(p.sourceEngine)} 的對話）` : '';
   const usage = fmtUsage(p.usage);
   return `
-    <div class="person ${p.busy ? 'busy' : ''} ${contextFull(p) ? 'context-full' : ''}">
+    <div class="person ${p.busy ? 'busy' : ''} ${contextFull(p) ? 'context-full' : ''} ${p.muted ? 'muted' : ''}">
       <div class="screen"><span class="seat-no">${String(i + 1).padStart(2, '0')}</span>${makeAvatar(p.name)}</div>
       <div class="info">
         <div class="name">@${esc(p.name)} <span class="engine">${esc(engineLabel(p.engine))}</span></div>
@@ -89,13 +90,14 @@ function seatHtml(p, i) {
       <div class="acts">
         <button class="x" data-remove="${p.id}" title="移出會議">✕</button>
         <button class="x" data-card="${p.id}" title="存成會員卡，下次勾選就能入座" aria-label="把 @${esc(p.name)} 存成會員卡">★</button>
-        ${p.turns && !p.handoff ? `<button class="x" data-fresh="${p.id}" title="換新對話：丟掉舊對話，下次發言改讀這場寫過的報告接續（上下文快滿時用）">↻</button>` : ''}
+        <button class="x" data-mute="${p.id}" aria-pressed="${p.muted}" title="${p.muted ? '取消旁聽，全員發問時一起回答' : '改成旁聽：留在會議室，但你 @ 他才發言，比較省額度'}" aria-label="@${esc(p.name)} 旁聽">${p.muted ? '🔇' : '🔊'}</button>
+        ${p.turns && !p.handoff ? `<button class="x" data-fresh="${p.id}" title="換新對話：丟掉舊對話，下次發言只帶決議桌的共識和寫過的報告（上下文快滿時用）">↻</button>` : ''}
       </div>
       <div class="meter"><span data-clock="${p.id}"></span><span>${usage}</span></div>
       <div class="more">
         ${p.role ? `<div title="${esc(p.role)}">角色：${esc(p.role)}</div>` : ''}
         <div title="${esc(p.dir)}">${esc(p.dir)}</div>
-        <div>${p.sourceTitle ? `帶入摘要：${esc(p.sourceTitle)}${source}` : '新 session'}${p.handoff ? '｜下次發言讀報告接續' : ''}</div>
+        <div>${p.sourceTitle ? `帶入摘要：${esc(p.sourceTitle)}${source}` : '全新對話'}${p.handoff ? '｜下次發言靠共識接續' : ''}</div>
         <div>模型：${esc(p.modelLabel || '預設')}${p.mcp && p.mcp.length ? `｜MCP：${esc(p.mcp.join('、'))}` : ''}</div>
         ${contextLine(p)}
       </div>
@@ -174,6 +176,7 @@ function renderAccess() {
   const total = acc.base.length + acc.granted.length;
   $('accessCount').textContent = total ? `（${total}）` : '';
   const writable = acc.writable || [];
+  $('accessBox')?.classList.toggle('keep-visible', total > 0 || writable.length > 0);
   const row = (d, tag) => `<div class="grant"><span title="${esc(d)}">${tag}${esc(d)}</span><button class="x" data-revoke="${esc(d)}" title="收回">✕</button></div>`;
   setHtml($('grantList'), acc.granted.length || writable.length
     ? '<div>這場會議開放的：</div>' + acc.granted.map((d) => row(d, '讀｜')).join('') + writable.map((d) => row(d, '寫 md｜')).join('')
@@ -237,7 +240,8 @@ function meetingStatus() {
   if (/的決議已寫入/.test(last?.text || '')) return ['ended', '決議已寫好，會議室還開著，可以關掉了'];
   if (!rounds) return ['waiting', participants.length ? `${participants.length} 位 AI 已入座，等你問第一個問題` : '還沒有 AI 入座'];
   const minutes = Math.floor((Date.now() - last.time) / 60000);
-  return ['paused', `第 ${rounds} 輪${last.text === '主持人停止了這一輪' ? '被按了停止' : '大家都講完了'}，現在沒有人在講，已經停了 ${minutes < 1 ? '不到 1' : minutes} 分鐘。在下面提問就會繼續`];
+  const how = last.text === '主持人停止了這一輪' ? '被按了停止' : last.kind === 'system' && /暫停|這一輪沒有開始/.test(last.text) ? '自動暫停了，原因寫在對話最下面' : '大家都講完了';
+  return ['paused', `第 ${rounds} 輪${how}，現在沒有人在講，已經停了 ${minutes < 1 ? '不到 1' : minutes} 分鐘。在下面提問就會繼續`];
 }
 
 function renderMeetingStatus() {
@@ -301,6 +305,9 @@ async function send() {
       length: $('lengthSel').value,
       rounds: Number($('roundsInput').value) || 1,
       maxTurns: Number($('maxInput').value) || 8,
+      roundTokens: tokensOf('roundTokensInput'),
+      meetingTokens: tokensOf('meetingTokensInput'),
+      lite: $('liteChk').checked,
       pasted: $('pastedChk').checked,
     });
     $('textInput').value = '';
@@ -314,7 +321,35 @@ async function send() {
   }
 }
 
-const SAVED = ['modeSel', 'lengthSel', 'roundsInput', 'maxInput'];
+const SAVED = ['modeSel', 'lengthSel', 'roundsInput', 'maxInput', 'roundTokensInput', 'meetingTokensInput'];
+
+/**
+ * 欄位以 k 為單位；清空時用預設值，不能當成 0，不然會變成不限
+ * @param {string} id
+ */
+function tokensOf(id) {
+  const box = $(id);
+  return Math.max(0, Number(box.value === '' ? box.defaultValue : box.value) || 0) * 1000;
+}
+
+const UI_MODE_KEY = 'meet.uiMode';
+
+/**
+ * 切換精簡／完整介面；精簡模式只藏起進階開關，非預設設定會自動露出讓使用者看得到
+ * @param {'simple'|'full'} mode
+ */
+function applyUiMode(mode) {
+  const m = mode === 'full' ? 'full' : 'simple';
+  document.body.dataset.ui = m;
+  localStorage.setItem(UI_MODE_KEY, m);
+  for (const b of document.querySelectorAll('[data-uimode]')) {
+    b.setAttribute('aria-pressed', String(b.dataset.uimode === m));
+  }
+  if (m === 'simple' && !$('sendMoreBtn').classList.contains('keep-visible')) {
+    $('sendMore').hidden = true;
+    $('sendMoreBtn').setAttribute('aria-expanded', 'false');
+  }
+}
 
 function restoreControls() {
   for (const id of SAVED) {
@@ -323,6 +358,7 @@ function restoreControls() {
     $(id).addEventListener('change', () => localStorage.setItem('meet.' + id, $(id).value));
   }
   renderSendMore();
+  applyUiMode(localStorage.getItem(UI_MODE_KEY) || 'simple');
 }
 
 /**
@@ -331,14 +367,19 @@ function restoreControls() {
 function renderSendMore() {
   const blind = $('modeSel').value === 'blind';
   const isDefault = (id) => $(id).value === $(id).defaultValue;
+  const limitText = (id) => (tokensOf(id) ? `上限 ${tokensOf(id) / 1000}k` : '不限');
   $('roundsInput').disabled = blind;
   $('roundsNote').hidden = !blind;
   const changed = [
     !blind && !isDefault('roundsInput') && `${$('roundsInput').value} 輪`,
     !isDefault('maxInput') && `最多 ${$('maxInput').value} 則`,
+    !isDefault('roundTokensInput') && `單輪${limitText('roundTokensInput')}`,
+    !isDefault('meetingTokensInput') && `整場${limitText('meetingTokensInput')}`,
+    $('liteChk').checked && '純問答',
     $('pastedChk').checked && '貼上別的 AI 寫的',
   ].filter(Boolean);
   $('sendMoreState').textContent = changed.length ? `：${changed.join('、')}` : '';
+  $('sendMoreBtn').classList.toggle('keep-visible', changed.length > 0);
 }
 
 /** 會議內容消失後還找得到什麼；只有 AI 發過言的會議才會留下紀錄 */
@@ -399,6 +440,10 @@ async function endMeeting() {
   toast('開始整理決議，寫好會列在對話裡', 'info');
 }
 
+$('manageMenu').addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-uimode]');
+  if (btn) applyUiMode(btn.dataset.uimode);
+});
 $('sendMoreBtn').addEventListener('click', () => {
   const open = $('sendMore').hidden;
   $('sendMore').hidden = !open;
@@ -448,6 +493,8 @@ $('saveBaseBtn').addEventListener('click', async () => {
 $('participants').addEventListener('click', (e) => {
   const fresh = e.target.closest('[data-fresh]')?.dataset.fresh;
   if (fresh) return api('/api/participants/fresh', { id: fresh }).catch(showError);
+  const mute = e.target.closest('[data-mute]');
+  if (mute) return api('/api/participants/mute', { id: mute.dataset.mute, muted: mute.getAttribute('aria-pressed') !== 'true' }).catch(showError);
   const card = e.target.closest('[data-card]')?.dataset.card;
   if (card) return saveMember(card).catch(showError);
   const id = e.target.closest('[data-remove]')?.dataset.remove;

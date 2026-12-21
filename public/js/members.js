@@ -9,7 +9,7 @@ const ROLE_TEMPLATES = [
   { name: '前端', level: 'recommended', role: '前端，負責畫面欄位、操作流程、空資料與錯誤顯示' },
   { name: '審查', level: 'recommended', role: '審查／QA，專找邏輯漏洞、邊界條件、沒附證據的主張，主動用【意見】挑毛病' },
   { name: '風控', level: 'recommended', role: '安全／風控，檢查權限越界、資料外洩、誤刪與異常輸入' },
-  { name: '架構師', level: 'strong', role: '架構師，負責系統邊界、技術選型，意見衝突時提出最後建議給主持人決定' },
+  { name: '架構師', level: 'strong', muted: true, role: '架構師，負責系統邊界、技術選型，意見衝突時提出最後建議給主持人決定' },
 ];
 
 /**
@@ -33,7 +33,7 @@ function memberState(card) {
 function memberHtml(card) {
   const { off, text } = memberState(card);
   const folder = card.dir.split(/[\\/]/).filter(Boolean).pop() || card.dir;
-  const detail = [folder, engineLabel(card.engine), card.modelLabel || '預設'].join('｜');
+  const detail = [folder, engineLabel(card.engine), card.modelLabel || '預設', card.muted && '先旁聽'].filter(Boolean).join('｜');
   return `<div class="member ${off ? 'off' : ''}">
     <label title="${esc(card.dir)}${card.role ? `\n角色：${esc(card.role)}` : ''}">
       <input type="checkbox" data-pick="${card.id}" ${off ? 'disabled' : ''} ${pickedMembers.has(card.id) ? 'checked' : ''}>
@@ -124,6 +124,8 @@ function applyRoleTemplate() {
   $('roleInput').value = t.role;
   const folder = $('dirInput').value.trim().split(/[\\/]/).filter(Boolean).pop();
   if (folder) $('nameInput').value = `${folder}-${t.name}`;
+  // 貴的模型先旁聽，卡關時才叫他，不用每一輪都付一次
+  $('mutedChk').checked = Boolean(t.muted);
   const models = engineList.find((e) => e.id === $('engineSel').value)?.models;
   $('modelSel').value = models?.[t.level] || models?.recommended || '';
   refreshJoin();

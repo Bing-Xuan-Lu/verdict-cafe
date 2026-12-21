@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { buildTurnPrompt, closingNote, requirementsBlock } = require('../lib/meeting/prompt');
-const { fakeProvider } = require('../test-support/fakes');
+const { fakeProvider } = require('./helpers/fakes');
 
 const person = (name, extra = {}) => ({ name, dir: `D:\\${name}`, role: '', mcp: [], seen: 0, reqSent: '', summary: '', ownIds: new Set(), ...extra });
 const said = (id, from, text, kind = 'ai') => ({ id, from, text, kind, time: 0 });

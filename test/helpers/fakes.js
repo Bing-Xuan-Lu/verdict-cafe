@@ -1,8 +1,9 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { Meeting } = require('../lib/meeting/meeting');
-const { createRegistry } = require('../lib/providers');
+const { Meeting } = require('../../lib/meeting/meeting');
+const { createRegistry } = require('../../lib/providers');
+const { normalizeScoring } = require('../../lib/meeting/scoring');
 
 /**
  * 照介面做一家假的 AI；replies 依序是它每次的回答，放 Error 就代表那次失敗
@@ -41,8 +42,9 @@ function openMeeting(t, providers) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'meet-test-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const history = { records: [], addHistory(r) { this.records.push(r); }, saveReplay() {} };
+  const records = { saved: [], saveMatch(m) { this.saved.push(m); }, readScoring: () => normalizeScoring() };
   const meeting = new Meeting(() => {}, {
-    providers: createRegistry(providers), history,
+    providers: createRegistry(providers), history, records,
     slots: { withSlot: (job) => job(), MAX_SPEAKING: 5 },
     meetingsDir: path.join(root, 'meetings'), baseDirs: () => [],
   });
@@ -51,12 +53,12 @@ function openMeeting(t, providers) {
     fs.mkdirSync(full, { recursive: true });
     return full;
   };
-  return { meeting, history, dir, root };
+  return { meeting, history, records, dir, root };
 }
 
 /**
  * 等會議目前這一輪跑完
- * @param {import('../lib/meeting/meeting').Meeting} meeting
+ * @param {import('../../lib/meeting/meeting').Meeting} meeting
  */
 async function untilIdle(meeting) {
   while (meeting.isRunning()) await new Promise((resolve) => setTimeout(resolve, 2));

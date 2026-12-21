@@ -1,4 +1,4 @@
-# Verdict Cafe 文件
+# AI 網咖 文件
 
 放專案說明用的圖片。怎麼使用會議室，看專案根目錄的 [README.md](../README.md)。
 

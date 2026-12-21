@@ -113,6 +113,7 @@ const reqField = autoField({
     const count = state.requirements?.length;
     $('reqBtn').textContent = look.warn ? `需求檔${look.text.split('，')[0]}` : count ? `需求檔 ${count} 份` : '＋ 附原始需求檔';
     $('reqBtn').classList.toggle('warn', Boolean(look.warn));
+    $('reqBtn').classList.toggle('keep-visible', Boolean(count || look.warn));
   },
 });
 

@@ -8,6 +8,18 @@ const TOUR_STEPS = [
   { target: 'endBtn', text: '討論完按這裡。每個專案會整理自己的決議和待辦，集中存進會議室的 data/meetings/，回 VS Code 開那個專案時會提示決議在哪，叫它照著做。' },
 ];
 let tourIndex = -1;
+let activeSteps = TOUR_STEPS;
+
+/**
+ * 精簡模式下把被藏起來的步驟跳過，不要把引導框指到看不見的按鈕
+ */
+function visibleTourSteps() {
+  return TOUR_STEPS.filter((step) => {
+    const el = $(step.target);
+    if (!el) return false;
+    return !(document.body.dataset.ui === 'simple' && el.classList.contains('full-only') && !el.classList.contains('keep-visible'));
+  });
+}
 
 function endTour() {
   document.querySelector('.tour-mask')?.remove();
@@ -21,7 +33,7 @@ function endTour() {
 }
 
 function placeTip() {
-  const step = TOUR_STEPS[tourIndex];
+  const step = activeSteps[tourIndex];
   const tip = document.querySelector('.tour-tip');
   if (!step || !tip) return;
   const rect = $(step.target).getBoundingClientRect();
@@ -37,20 +49,20 @@ function placeTip() {
  * @param {number} i
  */
 function showTourStep(i) {
-  if (i >= TOUR_STEPS.length) return endTour();
+  if (i >= activeSteps.length) return endTour();
   tourIndex = i;
   applyStage();
   document.querySelector('.tour-focus')?.classList.remove('tour-focus');
-  const step = TOUR_STEPS[i];
+  const step = activeSteps[i];
   const el = $(step.target);
   if (step.target === 'textInput') showView('talk');
   if (el.closest('details')) el.closest('details').open = true;
   el.scrollIntoView({ block: 'center' });
   el.classList.add('tour-focus');
   const tip = document.querySelector('.tour-tip');
-  const last = i === TOUR_STEPS.length - 1;
+  const last = i === activeSteps.length - 1;
   tip.innerHTML = `<p>${esc(step.text)}</p>
-    <div class="tour-actions"><span class="tour-step">${i + 1} / ${TOUR_STEPS.length}</span>
+    <div class="tour-actions"><span class="tour-step">${i + 1} / ${activeSteps.length}</span>
     <button class="tour-skip">略過</button><button class="primary tour-next">${last ? '開始使用' : '下一步'}</button></div>`;
   tip.querySelector('.tour-skip').onclick = endTour;
   tip.querySelector('.tour-next').onclick = () => showTourStep(i + 1);
@@ -61,6 +73,8 @@ function showTourStep(i) {
 function startTour() {
   if (tourIndex >= 0) return;
   $('manageMenu').hidePopover();
+  activeSteps = visibleTourSteps();
+  if (!activeSteps.length) return;
   const mask = document.createElement('div');
   mask.className = 'tour-mask';
   const tip = document.createElement('div');

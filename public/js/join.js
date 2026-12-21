@@ -95,10 +95,12 @@ function renderJoinMore() {
     $('nameInput').value.trim() && '名稱',
     $('sessionSel').value && '帶舊對話',
     $('modelSel').value !== (models?.recommended || '') && '模型',
+    $('mutedChk').checked && '先旁聽',
     mcp && `MCP ${mcp} 個`,
     dir && (!p || sameFolderKey(dir) !== sameFolderKey(p.cwd)) && '資料夾路徑',
   ].filter(Boolean);
   $('joinMoreState').textContent = changed.length ? `已設定：${changed.join('、')}` : '';
+  $('mcpField')?.classList.toggle('keep-visible', mcp > 0);
 }
 
 function refreshJoin() {
@@ -135,7 +137,7 @@ function onProjectChange() {
   $('estimate').textContent = '';
   const p = projects[$('projectSel').value];
   const sel = $('sessionSel');
-  sel.innerHTML = '<option value="">不帶，從零開始</option>';
+  sel.innerHTML = '<option value="">全新對話（最省額度）</option>';
   $('dirInput').value = p ? p.cwd : '';
   $('nameInput').placeholder = p ? `不填就用「${p.name}」` : '不填就用資料夾名稱';
   if (!p) return;
@@ -202,6 +204,7 @@ function resetJoinForm() {
   $('nameInput').value = '';
   $('roleInput').value = '';
   $('roleTemplate').value = '';
+  $('mutedChk').checked = false;
   $('mcpBox').innerHTML = '';
   $('joinMore').open = false;
   $('joinBox').open = false;
@@ -238,6 +241,7 @@ async function join() {
       model: modelSel.value, modelLabel: modelSel.options[modelSel.selectedIndex]?.text || '',
       mcp: selectedMcp(),
       role: $('roleInput').value.trim(),
+      muted: $('mutedChk').checked,
     });
     resetJoinForm();
     toast('已經入座，可以在下面提問了');

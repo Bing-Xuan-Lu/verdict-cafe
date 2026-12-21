@@ -60,6 +60,7 @@ input[type=checkbox] { width: 1.15rem; height: 1.15rem; padding: 0; flex: none; 
 .person .name { font-weight: 700; overflow-wrap: anywhere; }
 .person .state { color: var(--room-sub); font-size: 1rem; }
 .person.busy .state { color: var(--glow); font-weight: 700; }
+.person.muted { border-style: dashed; }
 .person .meter { grid-column: 1 / -1; margin-top: .5rem; font-size: .9375rem; font-variant-numeric: tabular-nums; }
 .person .meter span { display: block; overflow-wrap: anywhere; }
 .person .meter span:empty { display: none; }
@@ -226,7 +227,10 @@ input[type=checkbox] { width: 1.15rem; height: 1.15rem; padding: 0; flex: none; 
 /* 還沒用到的東西先不露出來 */
 body[data-stage=empty] :is(.topbar, .views, .composer),
 body[data-stage=ready] :is(.views, #endBtn),
-body:not([data-stage=talk]) .talk-only { display: none; }
+body:not([data-stage=talk]) .talk-only,
+body[data-ui=simple] .full-only:not(.keep-visible) { display: none; }
+.ui-mode { display: grid; grid-template-columns: 1fr 1fr; gap: .4rem; }
+.ui-mode button[aria-pressed=true] { background: var(--act-soft); border-color: var(--act); font-weight: 700; }
 .start-card { margin: auto; padding: 2.4rem 2.6rem; max-width: 34rem; text-align: center; background: var(--paper); border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--lift); font-size: 1.125rem; }
 .start-card h2 { margin: 0 0 .6rem; font-size: 1.75rem; line-height: 1.4; }
 .start-card p { margin: 0; color: var(--sub); }
@@ -245,6 +249,9 @@ body[data-stage=ready] #textInput { border-color: var(--act); box-shadow: var(--
 .control label { flex: none; }
 .control select { min-width: 0; }
 .control input[type=number] { width: 4.4rem; }
+.control input.tokens { width: 5.4rem; }
+.check { display: inline-flex; align-items: center; gap: .5rem; }
+.more-box > .check { margin-top: .9rem; font-size: 1rem; }
 .more-btn { border-style: dashed; }
 .more-btn::after { content: "▾"; margin-left: .4rem; }
 .more-btn[aria-expanded=true]::after { content: "▴"; }

@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const { AiSessions } = require('../lib/meeting/ai-sessions');
 const { createRegistry } = require('../lib/providers');
-const { fakeProvider } = require('../test-support/fakes');
+const { fakeProvider } = require('./helpers/fakes');
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const OPT = { readable: [], isCancelled: () => false, onChange: () => {} };

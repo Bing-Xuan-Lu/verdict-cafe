@@ -9,6 +9,8 @@ const { saveBaseDirs } = require('./lib/infra/access');
 const mcp = require('./lib/ai/mcp');
 const rooms = require('./lib/infra/rooms');
 const { Members, checkCard } = require('./lib/infra/members');
+const { Records } = require('./lib/infra/records');
+const { Decisions } = require('./lib/infra/decisions');
 
 let enginesReady = refreshEngines();
 
@@ -44,6 +46,8 @@ function allProjects() {
 }
 
 const members = new Members();
+const records = new Records();
+const decisions = new Decisions();
 
 /**
  * 對照這台電腦目前的狀況檢查一張會員卡
@@ -87,7 +91,7 @@ const clients = new Set();
 const meeting = new Meeting((state) => {
   const data = `data: ${JSON.stringify(state)}\n\n`;
   for (const res of clients) res.write(data);
-});
+}, { records });
 
 /**
  * @param {http.ServerResponse} res
@@ -170,10 +174,16 @@ const routes = {
   'POST /api/members': async (b) => members.save(meeting.participant(b.participantId), Boolean(b.overwrite)),
   'POST /api/members/remove': async (b) => members.remove(b.id),
   'POST /api/members/seat': async (b) => seatMembers([].concat(b.ids || [])),
+  'GET /api/records/leaderboard': async (b, query) => records.leaderboard(query.get('by') || 'role'),
+  'GET /api/records/scoring': async () => records.readScoring(),
+  'POST /api/records/scoring': async (b) => records.saveScoring(b?.reset ? {} : b),
+  'GET /api/meetings': async () => decisions.list(),
+  'POST /api/meetings/read': async (b) => decisions.read(b.id),
   'POST /api/participants/remove': async (b) => { meeting.removeParticipant(b.id); return { ok: true }; },
   'POST /api/participants/fresh': async (b) => { meeting.freshSession(b.id || b.name); return { ok: true }; },
+  'POST /api/participants/mute': async (b) => { meeting.setMuted(b.id || b.name, Boolean(b.muted)); return { ok: true }; },
   'POST /api/send': async (b) => {
-    meeting.assertCanAsk();
+    meeting.assertCanAsk(b.text);
     runInBackground(meeting.send(b));
     return { ok: true };
   },

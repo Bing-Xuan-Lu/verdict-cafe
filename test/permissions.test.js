@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
-const { fakeProvider, openMeeting, untilIdle } = require('../test-support/fakes');
+const { fakeProvider, openMeeting, untilIdle } = require('./helpers/fakes');
 
 const ASK = { mode: 'direct', length: 'brief', rounds: 1, maxTurns: 8 };
 

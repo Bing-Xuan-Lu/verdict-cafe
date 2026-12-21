@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { providers, createRegistry } = require('../lib/providers');
 const mcp = require('../lib/ai/mcp');
-const { fakeProvider, openMeeting } = require('../test-support/fakes');
+const { fakeProvider, openMeeting } = require('./helpers/fakes');
 
 test('內建三家都登記了，而且各自照介面實作', () => {
   assert.deepEqual(providers.all().map((p) => p.id), ['claude', 'agy', 'codex']);
