@@ -22,6 +22,9 @@ button.primary:hover:not(:disabled) { background: #b4553a; }
 .participants { display: flex; flex-direction: column; gap: 8px; overflow-y: auto; flex: 1; }
 .person { display: flex; align-items: center; gap: 10px; border: 1px solid #ece6e1; border-radius: 10px; padding: 8px 10px; position: relative; }
 .person.busy { border-color: #c96442; box-shadow: 0 0 0 2px #f3d9cf; }
+.person .doing { color: #c96442; font-weight: 700; }
+.person.context-full { border-color: #dc2626; background: #fef2f2; }
+.person.context-full .context { color: #b91c1c; font-weight: 700; white-space: normal; }
 .person .info { min-width: 0; flex: 1; }
 .person .name { font-weight: 700; }
 .person .dir, .person .src { font-size: 12px; color: #7a7f8a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -30,6 +33,8 @@ button.primary:hover:not(:disabled) { background: #b4553a; }
 .engine.agy { background: #e3eefc; color: #2b5fb8; }
 .engine.codex { background: #e6f4ea; color: #1e7b45; }
 .person .x { border: none; background: none; width: auto; padding: 2px 6px; color: #999; }
+.person .acts { display: flex; flex-direction: column; align-items: center; }
+.person .x[data-fresh] { color: #c96442; font-weight: 700; }
 .avatar { width: 40px; height: 40px; border-radius: 50%; flex: none; background: #eef1f6; }
 .side-bottom { display: flex; flex-direction: column; gap: 8px; }
 .mcp-box { font-size: 12px; color: #6b6f7b; line-height: 1.6; }

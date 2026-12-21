@@ -303,20 +303,39 @@ async function join() {
   }
 }
 
+/** 最近一次發言的上下文已經到警告門檻 */
+function contextFull(p) {
+  return p.lastContext != null && p.contextWarnAt != null && p.lastContext >= p.contextWarnAt;
+}
+
+/** 名牌上的「上下文 N 萬／視窗 M 萬」；還沒發言過就不顯示 */
+function contextLine(p) {
+  if (p.lastContext == null) return '';
+  const wan = (n) => (n / 10000).toFixed(1);
+  const window = p.contextWindow ? `視窗 ${wan(p.contextWindow)} 萬` : '視窗不明';
+  const title = `上次發言帶進去的上下文；到 ${wan(p.contextWarnAt)} 萬就標紅`;
+  return `<div class="src context" title="${title}">上下文 ${wan(p.lastContext)} 萬／${window}${contextFull(p) ? '，快滿了' : ''}</div>`;
+}
+
 function renderParticipants() {
   $('participants').innerHTML = state.participants.length
     ? state.participants.map((p) => `
-      <div class="person ${p.busy ? 'busy' : ''}">
+      <div class="person ${p.busy ? 'busy' : ''} ${contextFull(p) ? 'context-full' : ''}">
         ${makeAvatar(p.name)}
         <div class="info">
           <div class="name">@${esc(p.name)} <span class="engine ${p.engine}">${({ claude: 'Claude', agy: 'agy', codex: 'Codex' })[p.engine] || p.engine}</span></div>
           ${p.role ? `<div class="role" title="${esc(p.role)}">角色：${esc(p.role)}</div>` : ''}
           <div class="dir" title="${esc(p.dir)}">${esc(p.dir)}</div>
-          <div class="src">${p.sourceTitle ? `帶入摘要：${esc(p.sourceTitle)}${p.sourceEngine && p.sourceEngine !== p.engine ? `（${ENGINE_LABEL[p.sourceEngine]} 的對話）` : ''}` : '新 session'}${p.turns ? `｜發言 ${p.turns} 次` : ''}</div>
+          <div class="src">${p.sourceTitle ? `帶入摘要：${esc(p.sourceTitle)}${p.sourceEngine && p.sourceEngine !== p.engine ? `（${ENGINE_LABEL[p.sourceEngine]} 的對話）` : ''}` : '新 session'}${p.turns ? `｜發言 ${p.turns} 次` : ''}${p.handoff ? '｜下次發言讀報告接續' : ''}</div>
           <div class="src">模型：${esc(p.modelLabel || '預設')}${p.advisor ? `｜Advisor：${esc(p.advisor)}` : ''}${p.mcp && p.mcp.length ? `｜MCP：${esc(p.mcp.join('、'))}` : ''}</div>
           ${p.usage && p.usage.context ? `<div class="src">${fmtUsage(p.usage)}</div>` : ''}
+          ${p.busy && p.activity ? `<div class="src doing" title="${esc(p.activity)}">正在${esc(p.activity)}</div>` : ''}
+          ${contextLine(p)}
         </div>
-        <button class="x" data-remove="${p.id}" title="移出會議">✕</button>
+        <div class="acts">
+          ${p.turns && !p.handoff ? `<button class="x" data-fresh="${p.id}" title="換新對話：丟掉舊對話，下次發言改讀這場寫過的報告接續（上下文快滿時用）">↻</button>` : ''}
+          <button class="x" data-remove="${p.id}" title="移出會議">✕</button>
+        </div>
       </div>`).join('')
     : '<div class="empty" style="margin-top:20px">還沒有人，從上面加入專案</div>';
   $('chips').innerHTML = state.participants.map((p) => `<button data-chip="${esc(p.name)}">@${esc(p.name)}</button>`).join('');
@@ -417,9 +436,10 @@ function meetingStatus() {
   if (pending.length) return ['paused', `等你同意：@${pending[0].name} 想${pending[0].kind === 'read' ? '讀取' : '寫入'} ${pending[0].path}`];
   if (state.running) {
     const clock = (ms) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
-    const thinking = participants.filter((p) => since[p.id]).map((p) => `@${p.name}（${clock(Date.now() - since[p.id])}）`).join('、');
+    const verb = (p) => (/整理決議中/.test(state.status) ? '正在寫決議' : p.activity ? `正在${p.activity}` : '正在想');
+    const thinking = participants.filter((p) => since[p.id]).map((p) => `@${p.name}（${clock(Date.now() - since[p.id])}）${verb(p)}`).join('、');
     const queued = participants.filter((p) => p.queued).map((p) => `@${p.name}`).join('、');
-    const doing = [thinking && `${thinking}${/整理決議中/.test(state.status) ? '正在寫決議' : '正在想'}`, queued && `${queued} 在排隊`].filter(Boolean).join('，');
+    const doing = [thinking, queued && `${queued} 在排隊`].filter(Boolean).join('，');
     return ['running', `第 ${rounds} 輪，${doing || '正在換下一位'}`];
   }
   if (/的決議已寫入/.test(last?.text || '')) return ['ended', '決議已寫好，會議室還開著，可以關掉了'];
@@ -550,6 +570,8 @@ $('saveBaseBtn').addEventListener('click', async () => {
   } catch (e) { showError(e); }
 });
 $('participants').addEventListener('click', (e) => {
+  const fresh = e.target.closest('[data-fresh]')?.dataset.fresh;
+  if (fresh) return api('/api/participants/fresh', { id: fresh }).catch(showError);
   const id = e.target.closest('[data-remove]')?.dataset.remove;
   if (id) api('/api/participants/remove', { id }).catch(showError);
 });

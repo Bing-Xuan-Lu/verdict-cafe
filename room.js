@@ -7,14 +7,15 @@ const { FIRST_PORT, MAX_ROOMS, openRooms, describeRoom, assertCanOpen } = requir
 const [name, ...args] = process.argv.slice(2);
 const DEFAULT_PORT = Number(process.env.PORT || FIRST_PORT);
 let port = Number(option('--port')) || DEFAULT_PORT;
-const PARENT_AI_ENV = /^(CLAUDECODE$|CLAUDE_CODE_|CODEX_SANDBOX|CODEX_THREAD)/;
+const CLOSED_CODES = new Set(['ECONNREFUSED', 'ECONNRESET', 'UND_ERR_SOCKET', 'UND_ERR_CLOSED']);
+const PARENT_AI_ENV =/^(CLAUDECODE$|CLAUDE_CODE_|CODEX_SANDBOX|CODEX_THREAD)/;
 
 const USAGE = `用法：node room.js <指令> [--port 號碼]（不給號碼就是 ${DEFAULT_PORT}）
   start [--open]        沒開就在背景啟動，已經開著就沿用；--open 順便打開網頁
   start --new [--open]  另外再開一間，自動挑沒人用的號碼；最多同時 ${MAX_ROOMS} 間
   status                列出開著的會議室；加 --port 只看那一間
   wait [--since N]      等這一輪講完或有權限申請，印出第 N 則之後的新訊息（JSON）
-  watch [--warn 分] [--stop 分]  監看這一輪：換人報耗時、超過 --warn 分（預設 6）警告一次、有給 --stop 就到時自動中斷；整輪結束自己退出
+  watch [--warn 分] [--stop 分]  監看這一輪：換人報耗時、超過 --warn 分（預設 6）警告一次、有給 --stop 就到時自動中斷；與會者上次發言的上下文超過模型視窗 6 成時警告一次；發言中換動作（讀檔、搜尋、執行指令、寫回答）時印一行；整輪結束或主持人發下一輪就退出
   stop [--force]        關閉會議室；裡面還有會議時要加 --force
   stop --all [--force]  關閉全部會議室`;
 
@@ -25,6 +26,14 @@ const USAGE = `用法：node room.js <指令> [--port 號碼]（不給號碼就�
 function option(flag) {
   const at = args.indexOf(flag);
   return at < 0 ? undefined : args[at + 1];
+}
+
+/**
+ * token 數換成「萬」，留一位小數
+ * @param {number} n
+ */
+function tenThousands(n) {
+  return (n / 10000).toFixed(1);
 }
 
 function baseUrl() {
@@ -49,13 +58,13 @@ async function call(api, body) {
 }
 
 /**
- * 目前的會議狀態；會議室沒開回 null
+ * 目前的會議狀態；會議室沒開回 null，正在關閉、連線被中途切斷也算沒開
  */
 async function currentState() {
   try {
     return await call('/api/state');
   } catch (e) {
-    if (e.cause?.code === 'ECONNREFUSED') return null;
+    if (CLOSED_CODES.has(e.cause?.code)) return null;
     throw new Error(`${baseUrl()} 有程式在用，但不是會議室：${e.message}`);
   }
 }
@@ -153,16 +162,36 @@ const commands = {
     let last = null;
     let since = Date.now();
     let warned = false;
+    let askedAt;
+    const contextWarned = new Set();
+    const lastActivity = new Map();
     for (;;) {
       const s = await call('/api/summary').catch((e) => ({ error: e.message }));
       if (s.error) console.log(`[監看失敗] ${s.error}`);
       else {
+        const time = s.question?.time ?? null;
+        if (askedAt === undefined) askedAt = time;
+        else if (time !== askedAt) {
+          console.log('[本輪結束]（主持人已發下一輪提問，這支監看退出）');
+          return;
+        }
         const speaking = (s.participants || []).filter((p) => p.state === 'speaking').map((p) => p.name).join('、');
+        for (const p of s.participants || []) {
+          if (p.contextWarnAt == null || p.lastContext < p.contextWarnAt || contextWarned.has(p.name)) continue;
+          contextWarned.add(p.name);
+          const window = p.contextWindow ? `模型視窗 ${tenThousands(p.contextWindow)} 萬` : '模型視窗不明，用預設值估';
+          console.log(`[上下文警告] ${p.name} 上次發言上下文 ${tenThousands(p.lastContext)} 萬（${window}，門檻 ${tenThousands(p.contextWarnAt)} 萬）`);
+        }
         if (s.status !== last) {
           console.log(last === null ? `[開始監看] ${s.status}` : `[換人] ${s.status}（上一段耗時 ${((Date.now() - since) / 60000).toFixed(1)} 分）`);
           last = s.status;
           since = Date.now();
           warned = false;
+        }
+        for (const p of s.participants || []) {
+          if (p.state !== 'speaking' || !p.activity || lastActivity.get(p.name) === p.activity) continue;
+          lastActivity.set(p.name, p.activity);
+          console.log(`[動作] ${p.name} 正在${p.activity}`);
         }
         const minutes = (Date.now() - since) / 60000;
         if (speaking && limit && minutes >= limit) {

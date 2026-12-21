@@ -139,6 +139,7 @@ const routes = {
     return { ok: true };
   },
   'POST /api/participants/remove': async (b) => { meeting.removeParticipant(b.id); return { ok: true }; },
+  'POST /api/participants/fresh': async (b) => { meeting.freshSession(b.id || b.name); return { ok: true }; },
   'POST /api/send': async (b) => {
     if (meeting.running) throw new Error('會議還在進行，等目前的發言結束或按停止');
     runInBackground(meeting.send(b));
