@@ -14,6 +14,7 @@ const USAGE = `用法：node room.js <指令> [--port 號碼]（不給號碼就�
   start --new [--open]  另外再開一間，自動挑沒人用的號碼；最多同時 ${MAX_ROOMS} 間
   status                列出開著的會議室；加 --port 只看那一間
   wait [--since N]      等這一輪講完或有權限申請，印出第 N 則之後的新訊息（JSON）
+  watch [--warn 分] [--stop 分]  監看這一輪：換人報耗時、超過 --warn 分（預設 6）警告一次、有給 --stop 就到時自動中斷；整輪結束自己退出
   stop [--force]        關閉會議室；裡面還有會議時要加 --force
   stop --all [--force]  關閉全部會議室`;
 
@@ -145,6 +146,41 @@ const commands = {
     let r;
     do r = await call(`/api/wait?since=${since}&timeout=240`); while (r.running && !r.pending.length);
     console.log(JSON.stringify(r, null, 1));
+  },
+  async watch() {
+    const warn = Number(option('--warn')) || 6;
+    const limit = Number(option('--stop')) || 0;
+    let last = null;
+    let since = Date.now();
+    let warned = false;
+    for (;;) {
+      const s = await call('/api/summary').catch((e) => ({ error: e.message }));
+      if (s.error) console.log(`[監看失敗] ${s.error}`);
+      else {
+        const speaking = (s.participants || []).filter((p) => p.state === 'speaking').map((p) => p.name).join('、');
+        if (s.status !== last) {
+          console.log(last === null ? `[開始監看] ${s.status}` : `[換人] ${s.status}（上一段耗時 ${((Date.now() - since) / 60000).toFixed(1)} 分）`);
+          last = s.status;
+          since = Date.now();
+          warned = false;
+        }
+        const minutes = (Date.now() - since) / 60000;
+        if (speaking && limit && minutes >= limit) {
+          await call('/api/stop', {});
+          console.log(`[已中斷] ${speaking} 講了 ${minutes.toFixed(1)} 分鐘，超過停損 ${limit} 分鐘`);
+          return;
+        }
+        if (speaking && minutes >= warn && !warned) {
+          console.log(`[超時警告] ${speaking} 已講 ${minutes.toFixed(1)} 分鐘`);
+          warned = true;
+        }
+        if (!s.running) {
+          console.log('[本輪結束]');
+          return;
+        }
+      }
+      await new Promise((resolve) => setTimeout(resolve, 30000));
+    }
   },
   async stop() {
     const force = args.includes('--force');

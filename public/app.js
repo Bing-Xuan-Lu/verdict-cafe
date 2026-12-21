@@ -521,7 +521,7 @@ $('shutdownBtn').addEventListener('click', () => {
 });
 $('endBtn').addEventListener('click', () => {
   if (!state.participants.length) return showError(new Error('沒有與會者'));
-  if (confirm('結束會議？每個專案會整理自己的決議與待辦，寫入該專案的 docs/meetings/。')) {
+  if (confirm('結束會議？每個專案會整理自己的決議與待辦，集中存進會議室的 data/meetings/。')) {
     api('/api/end', {}).catch(showError);
   }
 });
@@ -570,7 +570,7 @@ const TOUR_STEPS = [
   { target: 'topicInput', text: '在這裡寫這場會議要討論什麼，按「設定」。每個與會者發言前都會看到議題。' },
   { target: 'reqInput', text: '要做規劃就先填你自己寫的需求檔。與會者會逐條讀完，散會時每一條都要寫出下落；原始需求沒寫的功能只會列成「AI 提議」，不會混進決議。' },
   { target: 'textInput', text: '輸入問題。用 @專案名稱 指定問誰，沒指定就全員回答；AI 回答裡 @ 到別人時，系統會自動轉問。Ctrl+Enter 送出。' },
-  { target: 'endBtn', text: '討論完按這裡。每個專案會整理自己的決議和待辦，寫進該專案的 docs/meetings/，再回 VS Code 叫它照著做。' },
+  { target: 'endBtn', text: '討論完按這裡。每個專案會整理自己的決議和待辦，集中存進會議室的 data/meetings/，回 VS Code 開那個專案時會提示決議在哪，叫它照著做。' },
 ];
 let tourIndex = -1;
 
