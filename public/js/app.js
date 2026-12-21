@@ -21,12 +21,32 @@ function fmtTokens(n) {
 
 /**
  * @param {object} u
+ * @param {string} [whose] 整場合計只有 Claude 報得出金額，要標明才不會被當成全部 AI 的總和
  */
-function fmtUsage(u) {
+function fmtUsage(u, whose = "") {
   if (!u || (!u.context && !u.output)) return "";
-  const cost = u.costUsd != null ? `｜約 US$${u.costUsd.toFixed(u.costUsd < 0.1 ? 3 : 2)}` : "";
+  const cost = u.costUsd != null ? `｜${whose}約 US$${u.costUsd.toFixed(u.costUsd < 0.1 ? 3 : 2)}（照 API 價格估計）` : "";
   const cache = u.cacheRead ? `（cache ${fmtTokens(u.cacheRead)}）` : "";
   return `載入 ${fmtTokens(u.context)}${cache}｜輸出 ${fmtTokens(u.output)}${cost}`;
+}
+
+/**
+ * @param {number} ms
+ */
+function fmtDuration(ms) {
+  const s = Math.floor(ms / 1000);
+  const [h, m] = [Math.floor(s / 3600), Math.floor(s / 60) % 60];
+  return [h && `${h} 小時`, (h || m) && `${m} 分`, !h && `${s % 60} 秒`].filter(Boolean).join(' ');
+}
+
+/** 每秒只改碼表的字，不重畫整張機台，鍵盤焦點才不會跳掉 */
+function tickSeats() {
+  for (const el of document.querySelectorAll('[data-clock]')) {
+    const p = state.participants.find((x) => x.id === el.dataset.clock);
+    if (!p) continue;
+    const ms = p.activeMs + (p.activeSince && !offline ? Math.max(0, Date.now() - p.activeSince) : 0);
+    el.textContent = ms >= 1000 ? `作答 ${fmtDuration(ms)}` : '';
+  }
 }
 
 /** 最近一次發言的上下文已經到警告門檻 */
@@ -71,12 +91,12 @@ function seatHtml(p, i) {
         <button class="x" data-card="${p.id}" title="存成會員卡，下次勾選就能入座" aria-label="把 @${esc(p.name)} 存成會員卡">★</button>
         ${p.turns && !p.handoff ? `<button class="x" data-fresh="${p.id}" title="換新對話：丟掉舊對話，下次發言改讀這場寫過的報告接續（上下文快滿時用）">↻</button>` : ''}
       </div>
+      <div class="meter"><span data-clock="${p.id}"></span><span>${usage}</span></div>
       <div class="more">
         ${p.role ? `<div title="${esc(p.role)}">角色：${esc(p.role)}</div>` : ''}
         <div title="${esc(p.dir)}">${esc(p.dir)}</div>
         <div>${p.sourceTitle ? `帶入摘要：${esc(p.sourceTitle)}${source}` : '新 session'}${p.handoff ? '｜下次發言讀報告接續' : ''}</div>
         <div>模型：${esc(p.modelLabel || '預設')}${p.mcp && p.mcp.length ? `｜MCP：${esc(p.mcp.join('、'))}` : ''}</div>
-        ${usage ? `<div title="${usage}">${usage}</div>` : ''}
         ${contextLine(p)}
       </div>
     </div>`;
@@ -84,6 +104,7 @@ function seatHtml(p, i) {
 
 function renderParticipants() {
   setHtml($('participants'), state.participants.map(seatHtml).join('') || '<div class="empty">還沒有 AI 上機。</div>');
+  tickSeats();
   setHtml($('chips'), state.participants.map((p) => `<button data-chip="${esc(p.name)}">@${esc(p.name)}</button>`).join(''));
 }
 
@@ -239,7 +260,7 @@ function render() {
   renderPermission();
   renderMessages();
   renderDeskView();
-  const used = fmtUsage(state.usage);
+  const used = fmtUsage(state.usage, 'Claude 部分');
   $('totalUsage').textContent = used && `本場 ${used}`;
   $('usageTip').hidden = !used;
   $('status').textContent = state.running ? (state.status || '進行中…') : '';

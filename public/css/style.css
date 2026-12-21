@@ -60,6 +60,9 @@ input[type=checkbox] { width: 1.15rem; height: 1.15rem; padding: 0; flex: none; 
 .person .name { font-weight: 700; overflow-wrap: anywhere; }
 .person .state { color: var(--room-sub); font-size: 1rem; }
 .person.busy .state { color: var(--glow); font-weight: 700; }
+.person .meter { grid-column: 1 / -1; margin-top: .5rem; font-size: .9375rem; font-variant-numeric: tabular-nums; }
+.person .meter span { display: block; overflow-wrap: anywhere; }
+.person .meter span:empty { display: none; }
 .person .more { grid-column: 1 / -1; font-size: .9375rem; color: var(--room-sub); margin-top: .5rem; min-width: 0; }
 .person .more div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .person.context-full { border-color: #ff8a7a; }
