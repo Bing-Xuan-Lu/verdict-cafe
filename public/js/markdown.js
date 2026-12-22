@@ -133,10 +133,10 @@ function renderMarkdown(text, items = itemNames()) {
   const names = state.participants.map((p) => p.name).sort((a, b) => b.length - a.length);
   const inline = (s) => {
     // 標籤按鈕要靠編號跳到那一件，先換成按鈕，剩下的編號才換成內容
-    let out = s.split(/(【(?:待決|提議|主張)\s*D\d+\s*】)/).map((x, i) => (i % 2 ? esc(x) : esc(nameItems(x, items)))).join('')
+    let out = s.split(/(【(?:待決|提議|主張|另一種)\s*D\d+\s*】)/).map((x, i) => (i % 2 ? esc(x) : esc(nameItems(x, items)))).join('')
       .replace(/`([^`]+)`/g, '<code>$1</code>')
       .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
-    out = out.replace(/【(待決|提議|主張)\s*(D\d+)\s*】/g, '<button class="desk-tag" data-desk="$2" title="到決議桌看這一件">$1</button>');
+    out = out.replace(/【(待決|提議|主張|另一種)\s*(D\d+)\s*】/g, '<button class="desk-tag" data-desk="$2" title="到決議桌看這一件">$1</button>');
     for (const n of names) {
       const re = new RegExp(`@${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`, 'gi');
       out = out.replace(re, (m) => `<span class="mention">${m}</span>`);
