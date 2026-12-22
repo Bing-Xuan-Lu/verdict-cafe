@@ -31,8 +31,8 @@
 ## 快速開始（首次安裝）
 
 ```bash
-git clone https://github.com/Bing-Xuan-Lu/AI_Meet_Room.git
-cd AI_Meet_Room
+git clone https://github.com/Bing-Xuan-Lu/verdict-cafe.git
+cd verdict-cafe
 node room.js install-skill     # 選用：讓 AI 會主持會議
 node room.js start --open      # 啟動並打開網頁，也可以雙擊 start.bat
 ```
@@ -118,7 +118,7 @@ node room.js start --open      # 啟動並打開網頁，也可以雙擊 start.b
 ## 目錄結構
 
 ```text
-AI_Meet_Room/
+verdict-cafe/
 ├── server.js            ← 網頁伺服器與 API
 ├── room.js              ← 從命令列開、關、查會議室，等一輪講完
 ├── start.bat、stop.bat  ← 雙擊開、關會議室
