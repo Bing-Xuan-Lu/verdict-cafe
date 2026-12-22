@@ -67,9 +67,9 @@ function contextFull(p) {
 function contextLine(p) {
   if (p.lastContext == null) return '';
   const wan = (n) => (n / 10000).toFixed(1);
-  const window = p.contextWindow ? `視窗 ${wan(p.contextWindow)} 萬` : '視窗不明';
+  if (!p.contextWindow) return `<div title="上次發言帶進去的上下文。${esc(engineLabel(p.engine))} 沒有回報上限，所以不判斷是不是快滿了">上下文 ${wan(p.lastContext)} 萬（上限不明）</div>`;
   const title = `上次發言帶進去的上下文；到 ${wan(p.contextWarnAt)} 萬就標紅`;
-  return `<div class="${contextFull(p) ? 'context-hot' : ''}" title="${title}">上下文 ${wan(p.lastContext)} 萬／${window}${contextFull(p) ? '，快滿了' : ''}</div>`;
+  return `<div class="${contextFull(p) ? 'context-hot' : ''}" title="${title}">上下文 ${wan(p.lastContext)} 萬／視窗 ${wan(p.contextWindow)} 萬${contextFull(p) ? '，快滿了' : ''}</div>`;
 }
 
 /**
@@ -106,7 +106,7 @@ function seatHtml(p, i) {
       </div>
       <div class="acts">
         <button class="x" data-remove="${p.id}" aria-label="移出 @${esc(p.name)}">✕ 移出</button>
-        <button class="x" data-card="${p.id}" title="存成會員卡，下次勾選就能入座" aria-label="存會員卡：@${esc(p.name)}">★ 存會員卡</button>
+        ${usualButtonHtml(p)}
         <button class="x" data-mute="${p.id}" data-muted="${p.muted}" title="${p.muted ? '取消旁聽，全員發問時一起回答' : '改成旁聽：留在會議室，但你 @ 他才發言，比較省額度'}" aria-label="${p.muted ? '取消旁聽' : '改旁聽'}：@${esc(p.name)}">${p.muted ? '🔇 取消旁聽' : '🔊 改旁聽'}</button>
         ${p.turns && !p.handoff ? `<button class="x" data-fresh="${p.id}" title="換新對話：丟掉舊對話，下次發言只帶決議桌的共識和寫過的報告（上下文快滿時用）" aria-label="換新對話：@${esc(p.name)}">↻ 換新對話</button>` : ''}
       </div>
@@ -263,7 +263,6 @@ function render() {
   applyStage();
   renderMeetingStatus();
   renderParticipants();
-  renderMembers();
   topicField.sync();
   reqField.sync();
   refreshJoin();
@@ -566,8 +565,8 @@ $('participants').addEventListener('click', (e) => {
   if (fresh) return api('/api/participants/fresh', { id: fresh }).catch(showError);
   const mute = e.target.closest('[data-mute]');
   if (mute) return api('/api/participants/mute', { id: mute.dataset.mute, muted: mute.dataset.muted !== 'true' }).catch(showError);
-  const card = e.target.closest('[data-card]')?.dataset.card;
-  if (card) return saveMember(card).catch(showError);
+  const usual = e.target.closest('[data-usual]')?.dataset.usual;
+  if (usual) return saveUsual(usual).catch(showError);
   const id = e.target.closest('[data-remove]')?.dataset.remove;
   if (id) api('/api/participants/remove', { id }).catch(showError);
 });

@@ -44,7 +44,7 @@ $ARGUMENTS
 |------|------|------|
 | 議題 | 這場要討論什麼、要產出什麼 | `會員資料匯入的做法與功能範圍` |
 | 原始需求檔 | 使用者自己寫的需求文件的完整路徑（可多份）。AI 寫的規劃不算 | `D:\你的專案\docs\需求.md` |
-| 與會者 | 每位：AI 種類（`claude`／`codex`／`agy`）、專案資料夾、角色。**先打 `GET /api/roles`，照議題從 `scenes` 找最接近的一種，用它建議的角色；都不合再從 `groups` 挑 2～4 個**，跟使用者說挑了誰、為什麼；同一個角色由不同 AI 擔任過時，看 `records` 的成績選。再打 `GET /api/members`，有存好的會員卡就列給使用者挑 | `codex`，`D:\你的專案`，`查證` |
+| 與會者 | 每位：AI 種類（`claude`／`codex`／`agy`）、專案資料夾、角色。**先打 `GET /api/roles`，照議題從 `scenes` 找最接近的一種，用它建議的角色；都不合再從 `groups` 挑 2～4 個**，跟使用者說挑了誰、為什麼；同一個角色由不同 AI 擔任過時，看 `records` 的成績選。角色有 `usual` 就是使用者設定的「平常由誰擔任」，照它用，使用者另外指定才換 | `codex`，`D:\你的專案`，`查證` |
 | 整場 token 上限 | 只查現況或小題目不用問，用會議室預設（單輪 150 萬、整場 500 萬）。要讀大量檔案或對話的會議一定要先問：實測一場三人檢討會 12 則發言共約 1,060 萬，單一則就可能超過 100 萬，用預設值第一位講完就會暫停 | `整場 300 萬` |
 
 同一個資料夾放兩位以上，每位都要給不同角色，會議室才會放行。
@@ -78,13 +78,11 @@ node {MEET_ROOM}/room.js api POST send --file body.json
 | `GET /api/state` | — | 目前狀態：`running`、`status`、`participants`、`requirements`、`messages`、`desk`（決議桌，含各方主張）、`usage`、`pending`（權限申請）。整場內容都會回來，少打 |
 | `GET /api/summary` | — | 精簡狀態：誰在講、在做什麼、決議桌每一件的 `id`／`question`／`status`／`decision` |
 | `GET /api/engines` | — | 這台哪幾家 AI 能用；每家的 `models.recommended` 是會議室建議的模型 |
-| `GET /api/roles` | — | `scenes` 是哪種會議建議找誰，`groups` 是全部角色；每個角色的 `records` 是各家 AI 擔任過的場數與成績 |
-| `GET /api/members` | — | 存好的會員卡；`blocked` 有字的不能入座 |
-| `POST /api/members/seat` | `{ids}` | 會員卡入座，可一次多張。每張各自回 `ok`／`error`／`notes`，要逐張看 |
+| `GET /api/roles` | — | `scenes` 是哪種會議建議找誰，`groups` 是全部角色；`usual` 是這個角色平常由哪家 AI、哪個模型擔任，`blocked` 有字代表現在不能用；每個角色的 `records` 是各家 AI 擔任過的場數與成績 |
 | `POST /api/topic` | `{topic}` | 設議題 |
 | `POST /api/requirements` | `{files}`（多個路徑用換行分隔；空字串＝清除） | 指定原始需求檔 |
 | `POST /api/roles/save` | `{group, name, tip, role, steps?, muted?, old?}` | 新增角色到這台電腦的名單；`group` 是分類、`tip` 是一句話說明、`role` 是完整職責、`steps` 是做事步驟（陣列或一行一步，工作有固定順序才寫）；改現有角色時 `old` 填原本的名稱，沒帶 `steps` 就保留原本的。使用者同意才加、才改 |
-| `POST /api/participants` | `{engine, dir, roleName, role?, name?, model, muted?}` | 拉人進來。`roleName` 填角色名單上的名稱，職責會自動帶入；`role` 只在要加寫這場的重點時才給（會取代原本的職責，要寫完整）；`name` 不填就用「資料夾名稱-角色」。回傳有 `note` 代表沒對到名單，戰績不會累計，要移出重加。`model` 填那家的 `models.recommended`（空字串就照填）；不填會用使用者 CLI 平常的模型，可能很貴。`muted: true` 先旁聽 |
+| `POST /api/participants` | `{engine?, dir, roleName, role?, name?, model?, muted?}` | 拉人進來。`roleName` 填角色名單上的名稱，職責會自動帶入；`role` 只在要加寫這場的重點時才給（會取代原本的職責，要寫完整）；`name` 不填就用「資料夾名稱-角色」。回傳的 `note` 說沒用名單裡的角色時，戰績不會累計，要移出重加。`engine` 和 `model` 都不填，就用角色平常的那一家；角色沒記住（沒有 `usual`）時兩個都要填，`model` 填那家的 `models.recommended`（空字串就照填）；不填會用使用者 CLI 平常的模型，可能很貴。`muted: true` 先旁聽 |
 | `POST /api/participants/mute` | `{name, muted}` | 旁聽開關。旁聽的人只有主持人在訊息裡 @ 他才發言，別的 AI @ 他不會轉問 |
 | `POST /api/participants/remove` | `{id}` | 移除與會者 |
 | `POST /api/participants/fresh` | `{name}` 或 `{id}` | 換新對話：丟掉那位的舊對話，下次發言只帶規則、決議桌的共識（最多 800 字）、這場寫過的報告檔與之後的新訊息。決議桌是空的而且沒人寫過報告、或他本來就是新對話會回 400（網頁上是卡片的 ↻ 按鈕） |
@@ -132,7 +130,7 @@ GET /api/engines → 使用者要的 AI 不能用，就照回傳的原因告訴�
 POST /api/topic          {topic}
 POST /api/requirements   {files}         → 再打 /api/state，確認 requirements 的 size 跟檔案字數對得上
 GET  /api/roles          先挑角色
-POST /api/participants   每位一次，都要帶 roleName；使用者挑了會員卡就改打 /api/members/seat {ids}
+POST /api/participants   每位一次，都要帶 roleName；角色有 usual 又沒有 blocked 就不帶 engine 和 model，會用平常那一家
 ```
 
 貴的模型（例如審查方）可以先 `muted: true` 旁聽，等交叉審查再 @ 他。全部的人都旁聽時，沒有 @ 人的發問會回 400。
@@ -296,7 +294,7 @@ node {MEET_ROOM}/room.js watch --port <這場的號碼> --warn 6 [--stop <分鐘
 
 「這場花費」和「要你決定的事」直接告訴使用者；花很多、決定很少時，講出哪位、哪一輪用最多，下次可以怎麼省。表下面的「單場評分（DPR）」是會議室給各家 AI 的戰績，不代表他的意見比較對，不要拿來當採用理由。
 
-使用者確認過的條目，才寫進該專案的 `docs/定案.md`。寫進別的專案前要先問。
+使用者確認過的條目，專案有用 bd 就寫進工作單；沒有用就留在決議檔。不准在專案裡為此新增檔案。
 
 ### 步驟 9：把使用者同意的待辦開成 bd（專案本來就有用 bd 才做）
 
@@ -325,7 +323,7 @@ EOF
 
 - 會議室裡完整的會議紀錄。
 - 每位與會者一份決議草稿，集中在會議室的 `data/meetings/<專案資料夾名>/`；把完整路徑列給使用者。
-- 給使用者的逐條確認表；使用者點頭的條目寫進 `docs/定案.md`；專案本來就有用 bd 的，要動手做的事開成 bd。
+- 給使用者的逐條確認表；專案本來就有用 bd 的，使用者點頭的條目寫進 bd，不在專案新增檔案。
 
 ---
 

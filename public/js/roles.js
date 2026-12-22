@@ -10,6 +10,47 @@ const allRoles = () => roster.groups.flatMap((g) => g.roles);
 const findRole = (name) => allRoles().find((r) => r.name === name);
 
 /**
+ * 角色平常由哪家 AI、哪個模型擔任
+ * @param {{engine: string, modelLabel: string}} x
+ */
+const aiText = (x) => [engineLabel(x.engine), (x.modelLabel || '預設').replace('（會議室建議）', '')].join('｜');
+
+/** 角色記住的 AI 現在能用才帶入 */
+const usualOf = (role) => (role?.usual && !role.usual.blocked ? role.usual : null);
+
+/**
+ * 角色記住的 AI 寫成一句話；沒記就是空的
+ * @param {object} role
+ */
+function usualText(role) {
+  if (!role.usual) return '';
+  if (role.usual.blocked) return `平常由 ${engineLabel(role.usual.engine)} 擔任，現在不能用：${role.usual.blocked}`;
+  return [`平常由 ${aiText(role.usual)} 擔任`, role.usual.note].filter(Boolean).join('；');
+}
+
+/**
+ * 機台上的「以後都用這個」；不是名單上的角色就不顯示，已經記住的只標示
+ * @param {object} p 與會者
+ */
+function usualButtonHtml(p) {
+  const role = p.roleName && findRole(p.roleName);
+  if (!role) return '';
+  const same = role.usual?.engine === p.engine && role.usual.model === p.model;
+  return `<button class="x" data-usual="${p.id}" ${same ? 'disabled' : ''} title="${same ? `「${esc(role.name)}」平常就由這個 AI 擔任；要取消，到角色名單修改這個角色` : `記住「${esc(role.name)}」以後都由 ${esc(aiText(p))} 擔任，下次選這個角色就直接帶入`}">${same ? '★ 平常就用這個' : '☆ 以後都用這個'}</button>`;
+}
+
+/**
+ * @param {string} participantId
+ */
+async function saveUsual(participantId) {
+  const p = state.participants.find((x) => x.id === participantId);
+  if (!p) return;
+  await api('/api/roles/usual', { participantId });
+  await loadRoster();
+  toast(`以後「${p.roleName}」都由 ${aiText(p)} 擔任，選這個角色就會直接帶入`);
+}
+
+/**
  * 角色旁邊標出開過幾場，滑鼠移上去看各家 AI 擔任這個角色的成績
  * @param {object} role
  */
@@ -17,7 +58,7 @@ function roleButtonHtml(role) {
   const count = role.records.reduce((n, x) => n + x.matches, 0);
   const steps = role.steps?.length ? [`做事步驟：\n${role.steps.map((s, i) => `${i + 1}. ${s}`).join('\n')}`] : [];
   const title = [role.role, ...steps, ...role.records.map((x) => `${engineLabel(x.engine)}：${x.matches} 場，平均 ${x.avgScore} 分`)].join('\n');
-  return `<button type="button" data-role="${esc(role.name)}" title="${esc(title)}"><b>${esc(role.name)}${count ? `（${count} 場）` : ''}</b><span>${esc(role.tip || '')}${steps.length ? `（有 ${role.steps.length} 個做事步驟）` : ''}</span></button>`;
+  return `<button type="button" data-role="${esc(role.name)}" title="${esc(title)}"><b>${esc(role.name)}${count ? `（${count} 場）` : ''}</b><span>${esc(role.tip || '')}${steps.length ? `（有 ${role.steps.length} 個做事步驟）` : ''}</span>${role.usual ? `<span class="role-usual">${esc(usualText(role))}</span>` : ''}</button>`;
 }
 
 function renderRoster() {
@@ -38,6 +79,7 @@ async function loadRoster() {
   pickedRoles = pickedRoles.map((r) => findRole(r.name)).filter(Boolean);
   pickedScene = roster.scenes.find((s) => s.name === pickedScene?.name) || null;
   renderRoster();
+  renderParticipants();
 }
 
 /**
@@ -79,6 +121,9 @@ function openRoleDlg(name) {
   $('roleGroups').innerHTML = roster.groups.map((g) => `<option value="${esc(g.group)}"></option>`).join('');
   $('roleMuted').checked = Boolean(role?.muted);
   $('roleStrong').checked = role?.level === 'strong';
+  $('roleUsualRow').hidden = !role?.usual;
+  $('roleUsual').checked = Boolean(role?.usual);
+  $('roleUsualText').textContent = role?.usual ? `${usualText(role)}（取消勾選就不再記住）` : '';
   $('roleRenameNote').hidden = !role?.records.length;
   openRosterDlg($('roleDlg'), name);
 }
@@ -121,7 +166,7 @@ async function removeRole() {
   const name = editingName;
   const yes = await askConfirm({
     tag: '會消失，不能復原', tone: 'danger', title: `刪掉「${name}」這個角色？`, ok: '刪掉角色',
-    points: [{ label: '會消失', tone: 'lose', text: '名單上的這個角色和它的職責；「這場要做什麼」也不會再建議它。' }, { label: '不受影響', tone: 'keep', text: '已經入座的 AI、會員卡和以前的戰績。' }],
+    points: [{ label: '會消失', tone: 'lose', text: '名單上的這個角色和它的職責；「這場要做什麼」也不會再建議它。' }, { label: '不受影響', tone: 'keep', text: '已經入座的 AI 和以前的戰績。' }],
   });
   if (yes) await submitRoster($('roleDlg'), '/api/roles/remove', { name }, `已刪掉「${name}」`);
 }
@@ -148,7 +193,7 @@ $('roleForm').addEventListener('submit', (e) => {
   e.preventDefault();
   submitRoster($('roleDlg'), '/api/roles/save', {
     old: editingName, group: $('roleGroup').value, name: $('roleName').value, tip: $('roleTip').value,
-    role: $('roleDuty').value, steps: $('roleSteps').value, muted: $('roleMuted').checked, strong: $('roleStrong').checked,
+    role: $('roleDuty').value, steps: $('roleSteps').value, muted: $('roleMuted').checked, strong: $('roleStrong').checked, forgetUsual: !$('roleUsual').checked,
   }, `「${$('roleName').value.trim()}」已存進角色名單`);
 });
 $('sceneForm').addEventListener('submit', (e) => {

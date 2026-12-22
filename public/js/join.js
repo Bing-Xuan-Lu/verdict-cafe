@@ -39,7 +39,6 @@ async function loadEngines() {
   engineList = engines;
   syncModelsToEngine();
   renderParticipants();
-  renderMembers();
   if (!usable.length) {
     $('joinBtn').disabled = true;
     const brokenMsg = broken.map((e) => `${e.label}（${e.path}）：${e.error}`).join('\n');
@@ -166,9 +165,21 @@ function refreshJoin() {
   for (const b of document.querySelectorAll('[data-role]')) b.setAttribute('aria-pressed', pickedRoles.some((r) => r.name === b.dataset.role));
   for (const b of document.querySelectorAll('[data-scene]')) b.setAttribute('aria-pressed', b.dataset.scene === pickedScene?.name);
   renderPickedRoles();
+  const engines = [...new Set((pickedRoles.length ? pickedRoles : [null]).map((r) => engineLabel(engineFor(r).engine)))].join('、');
   $('joinPicked').textContent = joinDir
-    ? [folderName(joinDir), engineLabel($('engineSel').value), pickedRoles.map((r) => r.name).join('、') || ($('roleInput').value.trim() ? '自己寫的角色' : '')].filter(Boolean).join('｜')
+    ? [folderName(joinDir), engines, pickedRoles.map((r) => r.name).join('、') || ($('roleInput').value.trim() ? '自己寫的角色' : '')].filter(Boolean).join('｜')
     : '還沒選專案';
+}
+
+/**
+ * 這個角色入座時用哪家 AI；一次選好幾位時各用自己平常的，沒記住的用下面選的
+ * @param {object|null} role
+ */
+function engineFor(role) {
+  const usual = pickedRoles.length > 1 ? usualOf(role) : null;
+  if (usual) return { engine: usual.engine, model: usual.model, modelLabel: usual.modelLabel };
+  const sel = $('modelSel');
+  return { engine: $('engineSel').value, model: sel.value, modelLabel: sel.options[sel.selectedIndex]?.text || '' };
 }
 
 function renderPickedRoles() {
@@ -181,7 +192,7 @@ function renderPickedRoles() {
   const seated = pickedScene?.roles.filter((name) => isRoleSeated({ name })) || [];
   setHtml($('rolePicked'), [
     seated.length ? `<p>已經在場、不用再加：${esc(seated.join('、'))}</p>` : '',
-    pickedRoles.length ? `<p>會加入這 ${pickedRoles.length} 位${many ? '，都用下面選的 AI。想混用不同家，先留一位，加入後再加下一位' : ''}：</p><ul>${pickedRoles.map((r) => `<li><b>${esc(r.name)}</b><span>${esc(r.tip)}</span><button type="button" data-drop="${esc(r.name)}" aria-label="不要${esc(r.name)}" title="不要這一位">✕</button></li>`).join('')}</ul>` : '',
+    pickedRoles.length ? `<p>會加入這 ${pickedRoles.length} 位${many ? '。沒記住平常用哪家的，用下面選的 AI' : ''}：</p><ul>${pickedRoles.map((r) => `<li><b>${esc(r.name)}</b><span>${esc(r.tip)}${many ? `<br>由 ${esc(aiText(engineFor(r)))} 擔任` : r.usual ? `<br>${esc(usualText(r))}` : ''}</span><button type="button" data-drop="${esc(r.name)}" aria-label="不要${esc(r.name)}" title="不要這一位">✕</button></li>`).join('')}</ul>` : '',
   ].join(''));
 }
 
@@ -196,7 +207,21 @@ function setRoles(roles) {
   // 貴的模型先旁聽，卡關時才叫他，不用每一輪都付一次
   $('mutedChk').checked = Boolean(soloRole()?.muted);
   $('modelSel').value = suggestedModel();
+  applyUsual();
   refreshJoin();
+}
+
+/**
+ * 只選一位時，把角色平常用的 AI 和模型填進下面的選單，還是可以改
+ */
+function applyUsual() {
+  const usual = usualOf(soloRole());
+  if (!usual) return;
+  const changed = $('engineSel').value !== usual.engine;
+  $('engineSel').value = usual.engine;
+  syncModelsToEngine();
+  $('modelSel').value = usual.model;
+  if (changed) loadMcp();
 }
 
 /**
@@ -256,6 +281,7 @@ function onProjectChange() {
   const usable = p.engines.find((id) => [...$('engineSel').options].some((o) => o.value === id && !o.disabled));
   if (usable) $('engineSel').value = usable;
   syncModelsToEngine();
+  applyUsual();
   sel.innerHTML += p.sessions.map((s) =>
     `<option value="${s.id}">${esc(s.title)}｜${esc(engineLabel(s.engine))}｜${ago(s.mtime)}｜${(s.size / 1048576).toFixed(1)}MB</option>`).join('');
 }
@@ -360,19 +386,16 @@ async function join(another) {
   btn.textContent = session ? '整理舊對話摘要中…（第一次約 1～2 分鐘）' : '加入中…';
   joining = true;
   try {
-    const modelSel = $('modelSel');
-    const shared = {
-      dir: joinDir, engine: $('engineSel').value,
-      model: modelSel.value, modelLabel: modelSel.options[modelSel.selectedIndex]?.text || '',
-      mcp: selectedMcp(),
-    };
-    for (const r of many ? [...pickedRoles] : []) {
-      await api('/api/participants', { ...shared, roleName: r.name, role: r.role, muted: Boolean(r.muted), name: `${folderName(joinDir)}-${r.name}` });
+    const picked = many ? pickedRoles.map((r) => ({ role: r, ai: engineFor(r) })) : [];
+    // 外掛工具是照選單上那家 AI 列的，別家不一定有
+    const mcpFor = (engine) => (engine === $('engineSel').value ? selectedMcp() : []);
+    for (const { role: r, ai } of picked) {
+      await api('/api/participants', { dir: joinDir, ...ai, mcp: mcpFor(ai.engine), roleName: r.name, role: r.role, muted: Boolean(r.muted), name: `${folderName(joinDir)}-${r.name}` });
       // 中途失敗時，已經入座的不用再按一次
       pickedRoles = pickedRoles.filter((x) => x !== r);
     }
     if (!many) await api('/api/participants', {
-      ...shared, name: $('nameInput').value.trim() || autoName(),
+      dir: joinDir, ...engineFor(null), mcp: selectedMcp(), name: $('nameInput').value.trim() || autoName(),
       sessionId: session?.id || null, sessionTitle: session?.title || '',
       sessionEngine: session?.engine || null, sourceDir: session?.cwd || null,
       role, roleName: soloRole()?.name || '',

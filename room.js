@@ -205,8 +205,7 @@ const commands = {
         for (const p of s.participants || []) {
           if (p.contextWarnAt == null || p.lastContext < p.contextWarnAt || contextWarned.has(p.name)) continue;
           contextWarned.add(p.name);
-          const window = p.contextWindow ? `模型視窗 ${tenThousands(p.contextWindow)} 萬` : '模型視窗不明，用預設值估';
-          console.log(`[上下文警告] ${p.name} 上次發言上下文 ${tenThousands(p.lastContext)} 萬（${window}，門檻 ${tenThousands(p.contextWarnAt)} 萬）`);
+          console.log(`[上下文警告] ${p.name} 上次發言上下文 ${tenThousands(p.lastContext)} 萬（模型視窗 ${tenThousands(p.contextWindow)} 萬，門檻 ${tenThousands(p.contextWarnAt)} 萬）`);
         }
         if (s.status !== last) {
           console.log(last === null ? `[開始監看] ${s.status}` : `[換人] ${s.status}（上一段耗時 ${((Date.now() - since) / 60000).toFixed(1)} 分）`);

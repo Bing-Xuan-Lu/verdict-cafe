@@ -148,7 +148,7 @@ function recordsTable(headers, rows) {
 function renderLeaderboardTab() {
   const items = recordsData.items || [];
   const temporary = recordsData.temporaryCount
-    ? `<p class="rec-note rec-temp">另有 ${recordsData.temporaryCount} 位臨時的 AI 沒列進來。用角色名單裡的角色，或存成會員卡，才會上榜；成績都有留著，存成會員卡後會補上。</p>`
+    ? `<p class="rec-note rec-temp">另有 ${recordsData.temporaryCount} 位臨時的 AI 沒列進來。用角色名單裡的角色才會上榜；成績都有留著。</p>`
     : '';
   if (!items.length) {
     return `<p class="rec-empty">${recordsData.totalMatches ? '還沒有常用角色的戰績' : '還沒有戰績，結束會議後才會累計'}</p>${temporary}`;

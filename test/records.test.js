@@ -81,7 +81,7 @@ test('leaderboard 支援 role 與 model 切換，改標準後即時重算', (t) 
   const dir = tempDir(t);
   const rec = new Records({ dir });
   rec.saveMatch(sampleMatch(100, '一場', 1));
-  const before = rec.leaderboard('role', [{ name: '後端', dir: 'D:\\Project\\demo' }]);
+  const before = rec.leaderboard('model');
   assert.equal(before.totalMatches, 1);
   assert.equal(before.items.length, 1);
 
@@ -91,20 +91,18 @@ test('leaderboard 支援 role 與 model 切換，改標準後即時重算', (t) 
   assert.equal(after.items[0].avgScore, 0);
 });
 
-test('看角色時不列臨時的人；用角色名單或存成會員卡才上榜，看模型照算', (t) => {
+test('看角色時不列臨時的人；用角色名單才上榜，看模型照算', (t) => {
   const rec = new Records({ dir: tempDir(t) });
   const match = sampleMatch(100);
   const [temporary] = match.players;
   match.players.push({ ...temporary, name: '名單角色', roleName: '審查' });
   rec.saveMatch(match);
 
+  assert.equal(rec.leaderboard().by, 'role');
   const board = rec.leaderboard('role');
   assert.deepEqual(board.items.map((x) => x.name), ['審查']);
   assert.equal(board.temporaryCount, 1);
 
-  const withCard = rec.leaderboard('role', [{ name: temporary.name, dir: temporary.dir }]);
-  assert.equal(withCard.items.length, 2);
-  assert.equal(withCard.temporaryCount, 0);
   assert.equal(rec.leaderboard('model').items[0].matches, 2);
 });
 

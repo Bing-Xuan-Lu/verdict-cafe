@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { castRole, roleRoster } = require('../lib/meeting/casting');
+const { castRole, checkUsual, roleRoster } = require('../lib/meeting/casting');
 const { Roles } = require('../lib/infra/roles');
 const { collectMatch, rankPlayers, DEFAULT_SCORING } = require('../lib/meeting/scoring');
 const template = require('../templates/roles.json');
@@ -105,4 +105,28 @@ test('做事步驟一行一步存起來，入座後寫進規則；沒寫的角�
   assert.doesNotMatch(say({ role: '會計', steps: [] }), /照下面的順序做事/);
   roles.saveRole({ ...base, old: '會計', steps: '' });
   assert.equal(roles.list().at(-1).steps, undefined);
+});
+
+test('角色記住平常由誰擔任；改內容、改名都留著，說不記了才拿掉', (t) => {
+  const roles = tempRoles(t);
+  const base = { group: '挑毛病', name: '審查', tip: '找漏洞', role: '審查' };
+  const usual = { engine: 'codex', model: 'big', modelLabel: 'Big' };
+  roles.saveUsual('審查', usual);
+  roles.saveRole({ ...base, old: '審查', name: '稽核' });
+  assert.deepEqual(roles.list().find((r) => r.name === '稽核').usual, usual);
+  roles.saveRole({ ...base, old: '稽核', forgetUsual: true });
+  assert.equal(roles.list().find((r) => r.name === '審查').usual, undefined);
+  assert.throws(() => roles.saveUsual('沒有的', usual), /名單裡沒有/);
+});
+
+test('記住的 AI 不能用要講原因；模型下架改用建議模型', () => {
+  const models = { options: [{ value: 'big', label: 'Big' }, { value: 'mid', label: 'Mid' }], recommended: 'mid', defaultLabel: '預設' };
+  const env = { unusable: () => '', modelsOf: () => models };
+  const usual = { engine: 'codex', model: 'big', modelLabel: 'Big' };
+  assert.equal(checkUsual(undefined, env), null);
+  assert.deepEqual(checkUsual(usual, env), { ...usual, blocked: '', note: '' });
+  assert.equal(checkUsual(usual, { ...env, unusable: () => '沒登入' }).blocked, '沒登入');
+  const moved = checkUsual({ ...usual, model: 'old', modelLabel: 'Old' }, env);
+  assert.deepEqual([moved.model, moved.modelLabel], ['mid', 'Mid']);
+  assert.match(moved.note, /Old 已經沒有了/);
 });

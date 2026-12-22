@@ -2,14 +2,13 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const { Meeting } = require('./lib/meeting/meeting');
-const { castRole, roleRoster } = require('./lib/meeting/casting');
+const { castRole, checkUsual, roleRoster } = require('./lib/meeting/casting');
 const { providers } = require('./lib/providers');
 const { refreshEngines, detectEngines, isUsable, unusableReason, validateModel, recommendedModel } = require('./lib/ai/engines');
 const { summarize, cachedSummary } = require('./lib/ai/summary');
 const { saveBaseDirs } = require('./lib/infra/access');
 const mcp = require('./lib/ai/mcp');
 const rooms = require('./lib/infra/rooms');
-const { Members, checkCard } = require('./lib/infra/members');
 const { Records } = require('./lib/infra/records');
 const { Roles } = require('./lib/infra/roles');
 const { DEFAULT_SCORING } = require('./lib/meeting/scoring');
@@ -48,44 +47,34 @@ function allProjects() {
   }).sort((a, b) => b.mtime - a.mtime);
 }
 
-const members = new Members();
 const records = new Records();
 const roles = new Roles();
 const decisions = new Decisions();
 
 /**
- * 對照這台電腦目前的狀況檢查一張會員卡
- * @param {object} card
+ * 對照這台電腦目前的狀況，檢查角色記住的 AI 能不能用
+ * @param {object|undefined} usual
  */
-function inspectCard(card) {
-  return checkCard(card, {
-    dirExists: (dir) => fs.existsSync(dir) && fs.statSync(dir).isDirectory(),
-    engineProblem: (id) => (isUsable(id) ? '' : unusableReason(id)),
+function inspectUsual(usual) {
+  return checkUsual(usual, {
+    unusable: (id) => (isUsable(id) ? '' : unusableReason(id)),
     modelsOf: (id) => detectEngines().find((e) => e.id === id)?.models,
-    mcpOf: (id, dir) => providers.get(id).mcp.listFor(dir).map((s) => s.name),
   });
 }
 
 /**
- * 一次讓多張會員卡入座；其中一張失敗不影響其他張
- * @param {string[]} ids
+ * 沒指定 AI 時，用角色平常的那一家；角色也沒記就用 Claude
+ * @param {{engine?: string, model?: string, modelLabel?: string}} b
+ * @param {string} roleName
+ * @returns {{engine: string, model?: string, modelLabel?: string, note: string}}
  */
-function seatMembers(ids) {
-  return ids.map((id) => {
-    let name = '';
-    try {
-      const saved = members.get(id);
-      name = saved.name;
-      const { card, blocked, notes } = inspectCard(saved);
-      if (blocked) throw new Error(blocked);
-      // 步驟以角色名單現在的內容為準，改了步驟不用重存會員卡
-      const steps = roles.list().find((r) => r.name === card.roleName)?.steps;
-      meeting.addParticipant({ ...card, steps });
-      return { name, ok: true, notes };
-    } catch (e) {
-      return { name, ok: false, error: e.message };
-    }
-  });
+function pickEngine({ engine, model, modelLabel }, roleName) {
+  if (engine) return { engine, model, modelLabel, note: '' };
+  const usual = inspectUsual(roles.list().find((r) => r.name === roleName)?.usual);
+  if (!usual) return { engine: 'claude', model, modelLabel, note: '' };
+  if (usual.blocked) throw new Error(`「${roleName}」平常由 ${usual.engine} 擔任，但現在不能用：${usual.blocked}。請指定別家 AI`);
+  if (model !== undefined) return { engine: usual.engine, model, modelLabel, note: '' };
+  return { engine: usual.engine, model: usual.model, modelLabel: usual.modelLabel, note: usual.note };
 }
 
 const HOST = '127.0.0.1';
@@ -165,30 +154,28 @@ const routes = {
   'POST /api/topic': async (b) => { meeting.setTopic(b.topic); return { ok: true }; },
   'POST /api/requirements': async (b) => { meeting.setRequirements(b.files); return { ok: true }; },
   'POST /api/participants': async (b) => {
-    const engine = b.engine || 'claude';
+    const seat = castRole(b, roles.list());
+    const { engine, note, ...chosen } = pickEngine(b, seat.roleName);
     if (!isUsable(engine)) throw new Error(`這台電腦不能用 ${engine} 參加：${unusableReason(engine)}`);
-    validateModel(engine, b.model);
+    validateModel(engine, chosen.model);
     b.mcp = mcp.validate(providers.get(engine), b.dir, b.mcp);
     const extra = b.sessionId ? await summaryFor(b) : {};
-    const seat = castRole(b, roles.list());
-    const name = meeting.addParticipant({ ...b, ...seat, engine, ...extra });
-    return { ok: true, name, ...(seat.roleName ? {} : { note: '這位沒有用角色名單裡的角色，算臨時的，存成會員卡才會上戰績榜。名單看 GET /api/roles' }) };
+    const name = meeting.addParticipant({ ...b, ...seat, engine, ...chosen, ...extra });
+    const notes = [note, seat.roleName ? '' : '這位沒有用角色名單裡的角色，算臨時的，不會上戰績榜。名單看 GET /api/roles'].filter(Boolean);
+    return { ok: true, name, ...(notes.length ? { note: notes.join('；') } : {}) };
   },
-  'GET /api/roles': async () => roleRoster(roles.read(), records.leaderboard('role').items),
+  'GET /api/roles': async () => roleRoster(roles.read(), records.leaderboard('role').items, inspectUsual),
   'POST /api/roles/save': async (b) => roles.saveRole(b),
+  'POST /api/roles/usual': async (b) => {
+    const p = meeting.participant(b.participantId);
+    return roles.saveUsual(p.roleName, { engine: p.engine, model: p.model, modelLabel: p.modelLabel });
+  },
   'POST /api/roles/remove': async (b) => { roles.removeRole(b.name); return { ok: true }; },
   'POST /api/scenes/save': async (b) => roles.saveScene(b),
   'POST /api/scenes/remove': async (b) => { roles.removeScene(b.name); return { ok: true }; },
-  'GET /api/members': async () => members.list().map((saved) => {
-    const { blocked, notes } = inspectCard(saved);
-    return { ...saved, blocked, notes };
-  }),
-  'POST /api/members': async (b) => members.save(meeting.participant(b.participantId), Boolean(b.overwrite)),
-  'POST /api/members/remove': async (b) => members.remove(b.id),
-  'POST /api/members/seat': async (b) => seatMembers([].concat(b.ids || [])),
-  'GET /api/records/leaderboard': async (b, query) => records.leaderboard(query.get('by') || 'role', members.list()),
+  'GET /api/records/leaderboard': async (b, query) => records.leaderboard(query.get('by') || 'role'),
   'GET /api/records/scoring': async () => ({ scoring: records.readScoring(), defaults: DEFAULT_SCORING }),
-  'POST /api/records/preview': async (b) => records.leaderboard(b.by, members.list(), b.scoring),
+  'POST /api/records/preview': async (b) => records.leaderboard(b.by, b.scoring),
   'POST /api/records/scoring': async (b) => records.saveScoring(b?.reset ? {} : b),
   'GET /api/meetings': async () => decisions.list(),
   'POST /api/meetings/read': async (b) => decisions.read(b.id),

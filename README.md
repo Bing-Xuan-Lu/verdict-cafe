@@ -148,7 +148,6 @@ verdict-cafe/
 │       ├── rooms.js         ← 登記開著的會議室、檢查間數上限、會議紀錄、已結束會議的清單與刪除
 │       ├── slots.js         ← 全部會議室共用的發言名額，滿了就排隊
 │       ├── skill.js         ← 把 skill/ 裡的 Skill 裝進各家 AI
-│       ├── members.js       ← 會員卡存讀與失效檢查
 │       ├── roles.js         ← 這台電腦的角色名單存讀
 │       ├── records.js       ← 戰績與計分方式存檔
 │       └── decisions.js     ← 唯讀讀取歷史決議與待辦
@@ -158,7 +157,6 @@ verdict-cafe/
 │   │   ├── app.js           ← 會議狀態、機台、對話、發言與精簡／完整模式
 │   │   ├── join.js          ← 加入會議的表單
 │   │   ├── roles.js         ← 顯示與修改角色名單
-│   │   ├── members.js       ← 會員卡
 │   │   ├── settings.js      ← 議題與需求檔自動套用
 │   │   ├── desk.js          ← 決議桌
 │   │   ├── item-names.js    ← 把內部編號換成看得懂的內容
@@ -175,7 +173,7 @@ verdict-cafe/
 ├── skill/ai-meeting-host/ ← 主持會議的 Skill，{MEET_ROOM} 安裝時會換成會議室的位置
 ├── docs/                ← 使用說明、讓 AI 主持會議、運作原理
 ├── test/                ← 自動測試，不會叫真的 AI
-└── data/                ← 會議紀錄、決議檔、會員卡、戰績（不進 Git）
+└── data/                ← 會議紀錄、決議檔、角色名單、戰績（不進 Git）
 ```
 
 跑測試：`npm test`。
