@@ -20,7 +20,8 @@ async function api(url, body) {
   } catch {
     throw new Error('連不到會議室，可能已經被關掉；雙擊 start.bat 可以重新打開');
   }
-  const data = await res.json();
+  // 沒有這個介面時回的是純文字，多半是程式更新了、會議室還沒重新啟動
+  const data = await res.json().catch(() => ({ error: '會議室還在跑舊版程式，沒有這個功能。開完會後關掉會議室，再雙擊 start.bat 打開' }));
   if (!res.ok) throw new Error(data.error || res.statusText);
   return data;
 }

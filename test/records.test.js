@@ -81,7 +81,7 @@ test('leaderboard 支援 role 與 model 切換，改標準後即時重算', (t) 
   const dir = tempDir(t);
   const rec = new Records({ dir });
   rec.saveMatch(sampleMatch(100, '一場', 1));
-  const before = rec.leaderboard('role');
+  const before = rec.leaderboard('role', [{ name: '後端', dir: 'D:\\Project\\demo' }]);
   assert.equal(before.totalMatches, 1);
   assert.equal(before.items.length, 1);
 
@@ -91,9 +91,26 @@ test('leaderboard 支援 role 與 model 切換，改標準後即時重算', (t) 
   assert.equal(after.items[0].avgScore, 0);
 });
 
+test('看角色時不列臨時的人；用角色名單或存成會員卡才上榜，看模型照算', (t) => {
+  const rec = new Records({ dir: tempDir(t) });
+  const match = sampleMatch(100);
+  const [temporary] = match.players;
+  match.players.push({ ...temporary, name: '名單角色', roleName: '審查' });
+  rec.saveMatch(match);
+
+  const board = rec.leaderboard('role');
+  assert.deepEqual(board.items.map((x) => x.name), ['審查']);
+  assert.equal(board.temporaryCount, 1);
+
+  const withCard = rec.leaderboard('role', [{ name: temporary.name, dir: temporary.dir }]);
+  assert.equal(withCard.items.length, 2);
+  assert.equal(withCard.temporaryCount, 0);
+  assert.equal(rec.leaderboard('model').items[0].matches, 2);
+});
+
 test('Meeting 結案寫入戰績與決議檔評分：含移出者、同名重入合併、權限被拒、未發言者與寫入容錯', async (t) => {
   const p = fakeProvider('alpha', [
-    '【待決 D1】介面｜確認\n【主張 D1】用 JSON｜理由：簡單｜證據：a.js:1\n<<<WRITE C:\\blocked\\out.md>>>\nhi\n<<<END>>>',
+    '【待決 D1】介面｜在哪裡：匯出頁｜現況：沒有匯出｜查過：需求沒寫\n【主張 D1】用 JSON｜選了會：下載一個檔｜理由：簡單｜依據：「要能匯出」（需求）\n【另一種 D1】用 CSV｜選了會：用試算表開\n<<<WRITE C:\\blocked\\out.md>>>\nhi\n<<<END>>>',
     '【回應】先離開前補一句',
     '重入後再補一句',
     '## 決議\n- 用 JSON\n## 我的待辦\n- [ ] 做 API\n## 未決事項\n- 無',
@@ -129,6 +146,7 @@ test('Meeting 結案寫入戰績與決議檔評分：含移出者、同名重入
   const silentDoc = fs.readFileSync(written.find((w) => w.name === '旁聽者').file, 'utf8');
   assert.match(backendDoc, /單場評分（DPR）：\d+(\.\d+)? 分（[SABCD] 級）/);
   assert.match(silentDoc, /這場沒有發言，不計分/);
+  assert.match(backendDoc, /\| 這場花費 \| \d+ 分鐘、AI 發言 3 則.*\|\n\| 要你決定的事 \| 你決定了 1 件，還有 0 件沒決定 \|/);
 });
 
 test('戰績寫入失敗時只在會議提醒，不影響決議檔寫出', async (t) => {
@@ -141,4 +159,23 @@ test('戰績寫入失敗時只在會議提醒，不影響決議檔寫出', async
   assert.equal(written.length, 1);
   assert.ok(fs.existsSync(written[0].file));
   assert.ok(meeting.messages.some((m) => m.kind === 'system' && m.text.includes('戰績寫入失敗')));
+});
+
+test('直接結束：不叫 AI，同一個專案只寫一份決議檔，戰績照記', async (t) => {
+  const p = fakeProvider('alpha', ['【待決】要匯出嗎？｜在哪裡：匯出頁｜現況：沒有匯出｜查過：需求沒寫\n【主張】用 JSON｜選了會：下載一個檔｜理由：簡單｜依據：「要能匯出」（需求）\n【另一種】用 CSV｜選了會：用試算表開｜代價：中文要處理']);
+  const { meeting, records, dir } = openMeeting(t, [p]);
+  meeting.addParticipant({ dir: dir('proj'), name: '甲', engine: 'alpha', role: '後端' });
+  meeting.addParticipant({ dir: dir('proj'), name: '乙', engine: 'alpha', role: '查證' });
+  meeting.addParticipant({ dir: dir('other'), name: '丙', engine: 'alpha' });
+  await meeting.send({ text: '@甲 怎麼做', mode: 'direct', length: 'normal', rounds: 1, maxTurns: 4 });
+  meeting.deskAction({ act: 'decide', id: 'D1', who: '甲', option: '用 CSV' });
+  const calls = p.calls.length;
+  const written = await meeting.end(true, false);
+  assert.equal(p.calls.length, calls);
+  assert.equal(written.length, 2);
+  assert.equal(records.saved.length, 1);
+  const doc = fs.readFileSync(written[0].file, 'utf8');
+  assert.match(doc, /## 決議\n\n### 要匯出嗎？\n- 決定：用 CSV\n- 在哪裡：匯出頁\n- 原本的狀況：沒有匯出\n- 改完會：用試算表開/);
+  assert.match(doc, /單場評分（DPR） @甲：.*\n- 單場評分（DPR） @乙：這場沒有發言/);
+  assert.doesNotMatch(doc, /未決事項有負責人|待辦完成率/);
 });

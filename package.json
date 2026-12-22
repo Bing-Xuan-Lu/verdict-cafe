@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "description": "讓多個 Claude Code 專案在本機網頁會議室一起討論",
   "main": "server.js",
+  "license": "MIT",
   "private": true,
   "scripts": {
     "start": "node server.js",

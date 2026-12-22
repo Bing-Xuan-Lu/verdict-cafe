@@ -25,7 +25,7 @@ test('單輪到上限就暫停，下一次發問重新算', async (t) => {
   const { meeting, spoke, said } = seat(t, { a: ['看 a.js:1'], b: ['看 b.js:1'], c: ['看 c.js:1'] });
   await meeting.send({ ...OPT, text: '現況', roundTokens: 20, meetingTokens: 0 });
   assert.equal(spoke(), 'ab');
-  assert.match(said(), /已到單輪上限.*還沒輪到的：@c/s);
+  assert.match(said(), /已到這次用量上限.*還沒輪到的：@c/s);
   await meeting.send({ ...OPT, text: '@c 換你', roundTokens: 20, meetingTokens: 0 });
   assert.equal(spoke(), 'abc');
 });
@@ -93,7 +93,7 @@ test('沒有報告檔，決議桌有東西就能換新對話；兩樣都沒有�
   await meeting.send({ ...OPT, text: '接下來呢' });
   const { prompt, resumeId } = list[0].calls[1];
   assert.equal(resumeId, null);
-  assert.match(prompt, /登入用哪種方式？ → 用 session/);
+  assert.match(prompt, /登入用哪種方式？」→ 用 session/);
   assert.doesNotMatch(prompt, /很長的前情提要|報告檔接上/);
 });
 
@@ -102,22 +102,44 @@ test('共識太長會截短，已定案的留著', () => {
   messages.push({ id: 'x', from: '主持人', kind: 'system', time: 0, text: '', desk: { act: 'decide', id: 'D40', text: '要做' } });
   const text = renderConsensus(computeDesk(messages));
   assert.ok(text.length < 850, String(text.length));
-  assert.match(text, /D40 .*→ 要做/);
+  assert.match(text, /D40「.*→ 要做/);
   assert.match(text, /後面還有/);
 });
 
-test('輕量模式開場比較短；切回一般模式會補上完整規則，只補一次', () => {
+test('只是問問題時開場比較短；取消勾選會補上完整規則，只補一次', () => {
   const p = { name: 'a', dir: 'D:\\a', role: '', mcp: [], seen: 0, reqSent: '', summary: '', ownIds: new Set() };
   const make = (lite) => buildTurnPrompt({ p, provider: fakeProvider('a'), participants: [p], messages: [], topic: '', requirements: [], readable: [], writable: ['D:\\out'], length: 'brief', lite });
   const full = make(false);
   const lite = make(true);
   assert.ok(lite.prompt.length < full.prompt.length / 3);
-  assert.doesNotMatch(lite.prompt, /WRITE|決議桌|Mermaid/);
+  assert.doesNotMatch(lite.prompt, /WRITE|決議桌|mermaid/);
   Object.assign(p, { seen: 1, rules: lite.rules, accessKey: lite.accessKey });
   assert.doesNotMatch(make(true).prompt, /規則：/);
   const back = make(false);
-  assert.match(back.prompt, /<<<WRITE/);
+  assert.match(back.prompt, /<<<WRITE 檔案/);
   p.rules = back.rules;
-  assert.doesNotMatch(make(false).prompt, /<<<WRITE/);
+  assert.doesNotMatch(make(false).prompt, /<<<WRITE 檔案/);
   assert.equal(make(true).rules, 'full');
+});
+
+test('同意過的上限記在會議上：之後沒帶就沿用，只改一項不動另一項，清空才回預設', async (t) => {
+  const { meeting, spoke } = seat(t, { a: [], b: [] });
+  const limits = () => meeting.snapshot().limits;
+  assert.deepEqual(limits(), { roundTokens: 1500000, meetingTokens: 5000000 });
+  await meeting.send({ ...OPT, text: '現況', roundTokens: 0, meetingTokens: 2000000 });
+  await meeting.send({ ...OPT, text: '再問' });
+  assert.deepEqual(limits(), { roundTokens: 0, meetingTokens: 2000000 });
+  await meeting.send({ ...OPT, text: '再問', meetingTokens: 50 });
+  assert.deepEqual(limits(), { roundTokens: 0, meetingTokens: 50 });
+  assert.equal(spoke(), 'ababa');
+  assert.equal(meeting.messages.at(-1).overLimit, true);
+  meeting.clear();
+  assert.deepEqual(limits(), { roundTokens: 1500000, meetingTokens: 5000000 });
+});
+
+test('上次講太長，下次會看到自己的字數；決議桌那幾行不算', () => {
+  const p = { name: 'a', dir: 'D:\\a', role: '', mcp: [], seen: 1, rules: 'full', reqSent: '', summary: '', ownIds: new Set() };
+  const make = (text) => buildTurnPrompt({ p, provider: fakeProvider('a'), participants: [p], messages: [{ id: '1', from: 'a', kind: 'ai', text }], topic: '', requirements: [], readable: [], writable: [], length: 'brief' }).prompt;
+  assert.match(make('字'.repeat(900)), /上次發言 900 字，超過 200 字/);
+  assert.doesNotMatch(make('結論\n【主張 D1】' + '字'.repeat(900)), /上次發言/);
 });

@@ -2,17 +2,6 @@ let members = [];
 const pickedMembers = new Set();
 
 /**
- * 加第二位時最常卡在「角色職責不知道怎麼寫」；level 是建議用哪一級模型，不全部用最貴的
- */
-const ROLE_TEMPLATES = [
-  { name: '後端', level: 'recommended', role: '後端，負責資料表、API 契約、排程與錯誤處理' },
-  { name: '前端', level: 'recommended', role: '前端，負責畫面欄位、操作流程、空資料與錯誤顯示' },
-  { name: '審查', level: 'recommended', role: '審查／QA，專找邏輯漏洞、邊界條件、沒附證據的主張，主動用【意見】挑毛病' },
-  { name: '風控', level: 'recommended', role: '安全／風控，檢查權限越界、資料外洩、誤刪與異常輸入' },
-  { name: '架構師', level: 'strong', muted: true, role: '架構師，負責系統邊界、技術選型，意見衝突時提出最後建議給主持人決定' },
-];
-
-/**
  * @param {object} card
  */
 const isSeated = (card) => state.participants.some((p) => p.name.toLowerCase() === card.name.toLowerCase());
@@ -49,6 +38,7 @@ function renderMembers() {
   const box = $('memberBox');
   for (const card of members) if (memberState(card).off) pickedMembers.delete(card.id);
   box.hidden = !members.length;
+  $('memberCount').textContent = `（${members.length}）`;
   setHtml($('memberList'), members.map(memberHtml).join(''));
   const count = pickedMembers.size;
   $('memberSeat').disabled = !count || joining;
@@ -115,26 +105,6 @@ async function forgetMember(id) {
   await loadMembers();
 }
 
-/**
- * 角色範本帶入職責、建議模型，並取一個分得出角色的名稱
- */
-function applyRoleTemplate() {
-  const t = ROLE_TEMPLATES[$('roleTemplate').value];
-  if (!t) return;
-  $('roleInput').value = t.role;
-  const folder = $('dirInput').value.trim().split(/[\\/]/).filter(Boolean).pop();
-  if (folder) $('nameInput').value = `${folder}-${t.name}`;
-  // 貴的模型先旁聽，卡關時才叫他，不用每一輪都付一次
-  $('mutedChk').checked = Boolean(t.muted);
-  const models = engineList.find((e) => e.id === $('engineSel').value)?.models;
-  $('modelSel').value = models?.[t.level] || models?.recommended || '';
-  refreshJoin();
-}
-
-$('roleTemplate').innerHTML = '<option value="">自己寫</option>'
-  + ROLE_TEMPLATES.map((t, i) => `<option value="${i}">${esc(t.name)}</option>`).join('');
-$('roleTemplate').addEventListener('change', applyRoleTemplate);
-$('roleInput').addEventListener('input', () => { $('roleTemplate').value = ''; });
 $('memberList').addEventListener('change', (e) => {
   const id = e.target.dataset.pick;
   if (!id) return;

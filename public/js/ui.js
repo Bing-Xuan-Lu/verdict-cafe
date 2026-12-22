@@ -65,32 +65,36 @@ function showError(e) {
  * @param {boolean} [opt.offerExport] 附上「先匯出會議紀錄」
  * @returns {Promise<boolean>}
  */
-function askConfirm({ title, points, ok, tone, tag, offerExport = false }) {
+function askConfirm({ title, points, ok, alt = '', tone, tag, offerExport = false }) {
   const dlg = $('confirmDlg');
   dlg.className = `box-dlg confirm-dlg ${tone}`;
   $('confirmTag').textContent = tag;
   $('confirmTitle').textContent = title;
   $('confirmBody').innerHTML = points.map((p) => `<dt class="${p.tone || ''}">${esc(p.label)}</dt><dd>${esc(p.text)}</dd>`).join('');
   $('confirmExport').hidden = !offerExport;
+  $('confirmAlt').hidden = !alt;
+  $('confirmAlt').textContent = alt;
   $('confirmOk').textContent = ok;
   dlg.returnValue = '';
   dlg.showModal();
   $(tone === 'danger' ? 'confirmCancel' : 'confirmOk').focus();
   return new Promise((resolve) => {
-    dlg.addEventListener('close', () => resolve(dlg.returnValue === 'ok'), { once: true });
+    dlg.addEventListener('close', () => resolve(dlg.returnValue === 'alt' ? 'alt' : dlg.returnValue === 'ok'), { once: true });
   });
 }
 
 const TIPS = {
+  uiMode: ['精簡和完整模式差在哪', '只差在少用的設定要不要顯示，不影響 AI 怎麼回答，也不影響額度。開會中可以隨時切換。\n完整模式會多出：\n・附原始需求檔（議題右邊）\n・進階發言設定：每人答幾次、最多幾則、用量上限等（輸入框下面）\n・外掛工具 MCP（「＋ 拉 AI 進來」的視窗裡）\n・允許讀取的資料夾（這個選單裡）\n已經設定過的，精簡模式也會顯示。'],
   session: ['session（舊對話）', '你以前跟 AI 聊過的一場對話。帶進來，AI 會先把那場對話整理成摘要，帶著摘要開會；不帶就是從零開始，它會自己讀專案的程式碼。你原本的對話不會被改到。'],
   model: ['模型', '同一家 AI 的不同等級。越強的越會想，也越吃額度。不知道選哪個就用「會議室建議」的。'],
   mcp: ['MCP（外掛工具）', '讓 AI 多會幾件事的外掛，例如查資料庫、開瀏覽器。預設全部不開：開了每次發言都會多用額度，而且會議室擋不住它改東西。不確定就不要勾。'],
-  role: ['角色職責', '這位 AI 在會議裡負責什麼，例如「後端，負責資料來源與排程」。同一個專案加兩位以上時一定要寫，不然只是同一個 AI 換個名字，講出來的會一樣。'],
-  mode: ['三種模式差在哪', '互相討論：AI 回答裡提到 @誰，就接著叫那一位回答。\n只回答被問到的：答完就停。\n盲測對比：大家一起答，這一輪互相看不到答案，不會被別人帶著走；答完再換別的模式，叫他們比較。'],
-  rounds: ['輪數與最多發言', '輪數：被問到的人各答幾次，「盲測對比」用不到。\n本次最多發言：按一次送出最多讓 AI 講幾則，避免他們互相 @ 停不下來。'],
-  budget: ['token 上限', '每則發言講完會檢查一次用量，到了上限就暫停，不再叫下一位；講到一半的不會被打斷，所以實際用量會比上限多一點。\n單輪：你按一次送出算一輪。\n整場：從開會到現在的總和。到了之後，每次發問只會有一位回答，要多人回答就調高。\n填 0 就是不限。'],
-  lite: ['純問答輕量模式', '只是查現況、問單一問題時用。會議室只給 AI 最基本的規則，開場少帶一大段說明，比較省額度。\n這時 AI 不會把事情排到決議桌，也不會寫檔。要正式討論就取消勾選，會議室會把完整規則補給它。'],
-  usage: ['用量怎麼看', '載入：AI 發言前讀進去的字量。\ncache：載入裡面重複用到、之前已經讀過的部分，算得比較便宜。\n輸出：AI 寫出來的字量。\n金額只有 Claude 會提供，是照 API 價格換算的估計值；用訂閱帳號時不會另外扣款，消耗的是額度。'],
+  role: ['怎麼選角色', '點最接近的一件事，會選好建議的角色，不要的按 ✕ 拿掉。都不像，就打開「自己挑角色」。\n按「修改按鈕和角色」可以新增、改掉或刪掉，每台電腦各有自己的一份。\n角色決定這位 AI 負責看什麼。同一個專案的每一位要挑不同角色，不然講出來的會一樣。\n戰績榜照角色累計，所以先從名單挑。角色旁邊的數字是開過幾場。'],
+  mode: ['三種模式差在哪', '互相討論：這場的第一題，大家先各自作答（互相看不到），再看過彼此的答案只談不同的地方，所以每人會講兩次。之後 AI 回答裡提到 @誰，就接著叫那一位回答。\n只回答被問到的：答完就停。\n各自作答：大家一起答，這一輪互相看不到答案，不會被別人帶著走；答完再換別的模式，叫他們比較。'],
+  rounds: ['每人答幾次、這次最多幾則', '每人答幾次：被問到的人各答幾次，「各自作答」用不到。\n這次最多幾則：按一次送出最多讓 AI 講幾則，避免他們互相 @ 停不下來。'],
+  budget: ['用量上限', '每則發言講完會檢查一次用量，到了上限就暫停，不再叫下一位；講到一半的不會被打斷，所以實際用量會比上限多一點。\n這次：從你按送出算起，到大家講完為止。\n整場：從開會到現在的總和。到了之後，每次發問只會有一位回答，要多人回答就調高。\n「約夠幾則」是估的：還沒人講話時，先用一則 300k 算；有人講過，就用這場的平均。AI 讀的檔案越多，一則用得越多。\n上限跟著這場會議走：你在這裡改、或請 AI 主持改，都是同一組數字。改完按送出就生效。\n填 0 就是不限。'],
+  lite: ['只是問問題', '只是查現況、問單一問題時用。會議室只給 AI 最基本的規則，開場少帶一大段說明，比較省額度。\n這時 AI 不會把事情排到決議桌，也不會寫檔。要正式討論就取消勾選，會議室會把完整規則補給它。'],
+  pasted: ['貼上別的 AI 寫的', '你把別的 AI 起草的內容貼進來時勾。與會者會知道這段不是你親口講的需求，裡面原始需求沒寫的功能只算 AI 提議，不會當成你要做的事。\n送出後會自動取消勾選。'],
+  usage: ['用量怎麼看', '新讀：AI 第一次讀進去的內容。\n輸出：AI 寫出來的內容。\n重複讀：AI 每查一次檔案，就會把手上的內容整份再送一次，這部分單價低很多，但數字會滾得很快。一位 AI 一次發言查很多次檔，就會衝到上百萬。\n用量上限算的是三個加起來。\n金額只有 Claude 會提供，是照 API 價格換算的估計值；用訂閱帳號時不會另外扣款，消耗的是額度。'],
 };
 
 /**
@@ -100,7 +104,8 @@ function openTip(btn) {
   const box = $('tipBox');
   const [title, text] = TIPS[btn.dataset.tip];
   box.innerHTML = `<b>${esc(title)}</b><p>${esc(text)}</p>`;
-  box.showPopover();
+  // 指明是哪顆按鈕開的，從「⚙ 管理」選單裡打開說明時，選單才不會跟著關掉
+  box.showPopover({ source: btn });
   const at = btn.getBoundingClientRect();
   const below = at.bottom + 8 + box.offsetHeight < innerHeight;
   box.style.top = `${Math.max(8, below ? at.bottom + 8 : at.top - 8 - box.offsetHeight)}px`;

@@ -19,6 +19,7 @@ function stage(answers) {
     },
     mentionsIn: (text, except) => people.filter((p) => p.name !== except && text.includes('@' + p.name)),
     messageCount: () => 7,
+    hasSpoken: () => spoken.length > 0,
     tokensUsed: () => 0,
     say: (text) => notes.push(text),
     fail: (e) => notes.push(e.message),
@@ -89,4 +90,23 @@ test('按停止後不再叫下一位；進行中不能再開一輪', async () =>
   assert.equal(order(), 'a');
   assert.equal(notes.at(-1), '主持人停止了這一輪');
   assert.equal(runner.running, false);
+});
+
+test('互相討論的第一題：先各自作答，再看過彼此只談不同；之後的題目照平常轉問', async () => {
+  const { runner, people, spoken, order } = stage({ a: [], b: [] });
+  await runner.ask(people, { ...OPT, mode: 'relay' });
+  assert.equal(order(), 'abab');
+  assert.deepEqual(spoken.map((s) => s.until), [7, 7, undefined, undefined]);
+  assert.match(spoken[0].note, /同時作答.*先不要寫【待決】/s);
+  assert.match(spoken[2].note, /共識/);
+  assert.equal(runner.running, false);
+  await runner.ask(people, { ...OPT, mode: 'relay' });
+  assert.equal(order(), 'ababab');
+});
+
+test('第一題兩段合起來不超過發言上限', async () => {
+  const { runner, people, order, notes } = stage({ a: [], b: [] });
+  await runner.ask(people, { ...OPT, mode: 'relay', maxTurns: 3 });
+  assert.equal(order(), 'aba');
+  assert.match(notes[0], /發言上限 3 次/);
 });

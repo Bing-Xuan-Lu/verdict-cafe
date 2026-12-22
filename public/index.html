@@ -25,61 +25,18 @@
     <h3>機台</h3>
     <div id="participants" class="participants"></div>
 
-    <details id="joinBox" class="panel" open>
-      <summary>開一台，拉專案進來</summary>
-      <div id="memberBox" class="member-box" role="group" aria-labelledby="memberLabel" hidden>
-        <span id="memberLabel">會員卡（勾選後入座，可以多選）</span>
-        <div id="memberList"></div>
-        <button id="memberSeat" type="button" class="primary" disabled>入座</button>
-      </div>
-      <div id="joinCore" class="join-core">
-        <div class="field">
-          <label for="projectSel"><b class="step">1</b>選專案</label>
-          <select id="projectSel"><option value="">— 選擇最近用過的專案 —</option></select>
-        </div>
-        <div class="field">
-          <label for="engineSel"><b class="step">2</b>選 AI</label>
-          <select id="engineSel"></select>
-        </div>
-        <button id="joinBtn" class="primary"><b class="step">3</b>加入會議</button>
-      </div>
-      <p id="roleAlert" class="role-alert" role="status" hidden></p>
-      <details id="joinMore" class="more-box">
-        <summary>進階設定<span id="joinMoreState" class="more-state"></span></summary>
-        <div id="roleField" class="field">
-          <div class="field-head"><label for="roleInput">角色職責<span id="roleMust" class="must" hidden>必填</span></label><button type="button" class="tip-btn" data-tip="role" aria-label="什麼是角色職責">?</button></div>
-          <select id="roleTemplate" aria-label="套用角色範本"></select>
-          <input id="roleInput" placeholder="例如：後端，負責資料來源與排程" autocomplete="off">
-        </div>
-        <label class="check"><input id="mutedChk" type="checkbox">先旁聽，我 @ 他才發言</label>
-        <div class="field">
-          <label for="nameInput">在會議裡的名稱</label>
-          <input id="nameInput" placeholder="不填就用資料夾名稱" autocomplete="off">
-        </div>
-        <div class="field">
-          <div class="field-head"><label for="sessionSel">帶入舊對話（session）</label><button type="button" class="tip-btn" data-tip="session" aria-label="什麼是 session">?</button></div>
-          <select id="sessionSel"><option value="">全新對話（最省額度）</option></select>
-          <p id="estimate" class="estimate"></p>
-        </div>
-        <div class="field">
-          <div class="field-head"><label for="modelSel">模型</label><button type="button" class="tip-btn" data-tip="model" aria-label="模型怎麼選">?</button></div>
-          <select id="modelSel" title="清單是會議室啟動時從各家 CLI 讀到的"></select>
-        </div>
-        <div id="mcpField" class="field full-only" role="group" aria-labelledby="mcpLabel">
-          <div class="field-head"><span id="mcpLabel">外掛工具（MCP）</span><button type="button" class="tip-btn" data-tip="mcp" aria-label="什麼是 MCP">?</button></div>
-          <div id="mcpBox" class="mcp-box"></div>
-        </div>
-        <div class="field">
-          <label for="dirInput">專案不在清單裡？輸入資料夾路徑</label>
-          <input id="dirInput" placeholder="D:\Develop\xxx" autocomplete="off" spellcheck="false">
-        </div>
-      </details>
+    <details id="memberBox" class="panel" hidden>
+      <summary>會員卡<span id="memberCount"></span></summary>
+      <p>勾選後入座，可以多選</p>
+      <div id="memberList"></div>
+      <button id="memberSeat" type="button" class="primary" disabled>入座</button>
     </details>
   </aside>
 
   <main class="main">
     <div class="status-bar">
       <div id="meetStatus" class="meet-status" role="status"></div>
+      <button id="joinOpenBtn" type="button" class="join-open">＋ 拉 AI 進來</button>
       <button type="button" class="manage-btn" popovertarget="manageMenu">⚙ 管理</button>
     </div>
     <header class="topbar">
@@ -87,7 +44,7 @@
       <input id="topicInput" placeholder="這場會議要討論什麼？寫完按 Enter" autocomplete="off">
       <span id="topicState" class="field-state" role="status"></span>
       <button id="reqBtn" type="button" class="req-btn full-only" popovertarget="reqBox"></button>
-      <button id="endBtn" class="primary">結束會議並寫入決議</button>
+      <button id="endBtn" class="primary">結束會議</button>
     </header>
 
     <div class="views">
@@ -110,14 +67,14 @@
 
     <footer class="composer">
       <div id="chips" class="chips"></div>
-      <textarea id="textInput" aria-label="輸入問題" placeholder="輸入問題，用 @專案名稱 指定問誰，沒指定就全員回答（Ctrl+Enter 送出）"></textarea>
+      <textarea id="textInput" aria-label="輸入問題" placeholder="輸入問題。按上面的名字指定問誰，沒指定就全員回答（Ctrl+Enter 送出）"></textarea>
       <div class="controls">
         <span class="control">
           <label for="modeSel">模式</label>
           <select id="modeSel">
-            <option value="relay">互相討論（提到誰就轉問誰）</option>
+            <option value="relay">互相討論（第一題先各自作答）</option>
             <option value="direct">只回答被問到的</option>
-            <option value="blind">盲測對比（各自提方案，互不干擾）</option>
+            <option value="blind">各自作答（看不到別人的答案）</option>
           </select>
           <button type="button" class="tip-btn" data-tip="mode" aria-label="三種模式差在哪">?</button>
         </span>
@@ -137,16 +94,114 @@
         </span>
       </div>
       <div id="sendMore" class="send-more" hidden>
-        <span class="control"><label for="roundsInput">輪數</label><input id="roundsInput" type="number" min="1" max="5" value="1"><span id="roundsNote" hidden>盲測對比用不到</span></span>
-        <span class="control"><label for="maxInput">本次最多發言</label><input id="maxInput" type="number" min="1" max="30" value="8"><button type="button" class="tip-btn" data-tip="rounds" aria-label="輪數與最多發言是什麼">?</button></span>
-        <span class="control"><label for="roundTokensInput">單輪上限</label><input id="roundTokensInput" class="tokens" type="number" min="0" step="10" value="150"><span>k token</span></span>
-        <span class="control"><label for="meetingTokensInput">整場上限</label><input id="meetingTokensInput" class="tokens" type="number" min="0" step="50" value="500"><span>k token</span><button type="button" class="tip-btn" data-tip="budget" aria-label="token 上限怎麼設">?</button></span>
-        <span class="control"><label class="check"><input id="liteChk" type="checkbox">純問答輕量模式</label><button type="button" class="tip-btn" data-tip="lite" aria-label="什麼是純問答輕量模式">?</button></span>
-        <label class="pasted-opt" title="勾了之後，與會者會知道這段不是你親口講的需求，裡面原始需求沒寫的功能只算 AI 提議"><input id="pastedChk" type="checkbox">這段是貼上別的 AI 寫的</label>
+        <div class="send-group" role="group" aria-labelledby="sendGroupTimes">
+          <b id="sendGroupTimes">講幾次</b>
+          <span class="control"><label for="roundsInput">每人答幾次</label><input id="roundsInput" type="number" min="1" max="5" value="1"><span id="roundsNote" hidden>「各自作答」用不到</span></span>
+          <span class="control"><label for="maxInput">這次最多幾則</label><input id="maxInput" type="number" min="1" max="30" value="8"><button type="button" class="tip-btn" data-tip="rounds" aria-label="每人答幾次與最多幾則是什麼">?</button></span>
+        </div>
+        <div class="send-group" role="group" aria-labelledby="sendGroupTokens">
+          <b id="sendGroupTokens">用多少額度</b>
+          <span class="control"><label for="roundTokensInput">這次用量上限</label><input id="roundTokensInput" class="tokens" type="number" min="0" step="100" value="1500"><span>k token<span id="roundTokensNote" class="limit-note"></span></span></span>
+          <span class="control"><label for="meetingTokensInput">整場用量上限</label><input id="meetingTokensInput" class="tokens" type="number" min="0" step="500" value="5000"><span>k token<span id="meetingTokensNote" class="limit-note"></span></span><button type="button" class="tip-btn" data-tip="budget" aria-label="用量上限怎麼設">?</button></span>
+        </div>
+        <div class="send-group" role="group" aria-labelledby="sendGroupText">
+          <b id="sendGroupText">這次發問</b>
+          <span class="control"><label class="check"><input id="liteChk" type="checkbox">只是問問題（省額度，不會排進決議桌）</label><button type="button" class="tip-btn" data-tip="lite" aria-label="什麼時候勾只是問問題">?</button></span>
+          <span class="control"><label class="check"><input id="pastedChk" type="checkbox">貼上別的 AI 寫的</label><button type="button" class="tip-btn" data-tip="pasted" aria-label="為什麼要標明是別的 AI 寫的">?</button></span>
+        </div>
       </div>
     </footer>
   </main>
 </div>
+
+<dialog id="joinDlg" class="box-dlg join-dlg" aria-labelledby="joinTitle">
+  <header class="join-head">
+    <h2 id="joinTitle">拉 AI 進來開會</h2>
+    <button id="joinClose" type="button" aria-label="關閉">✕</button>
+  </header>
+  <div class="join-body">
+    <section class="join-projects">
+      <label for="projectSearch"><b class="step">1</b>選專案</label>
+      <input id="projectSearch" type="search" role="combobox" aria-expanded="true" aria-controls="projectList" aria-autocomplete="list" placeholder="打字找專案，或貼上資料夾路徑" autocomplete="off" spellcheck="false">
+      <div id="projectList" class="project-list" role="listbox" aria-label="最近用過的專案"></div>
+    </section>
+    <section class="join-settings">
+      <div id="roleField" class="field">
+        <div class="field-head"><span class="label" id="roleLabel"><b class="step">2</b>這場要做什麼？</span><button type="button" class="tip-btn" data-tip="role" aria-label="怎麼選角色">?</button></div>
+        <p id="roleAlert" class="role-alert" role="status" hidden></p>
+        <div id="scenePick" class="scene-pick" role="group" aria-labelledby="roleLabel"></div>
+        <div id="rolePicked" class="role-picked" aria-live="polite"></div>
+        <details id="roleAll"><summary>自己挑角色（全部名單）</summary>
+          <div id="rolePick" class="role-pick"></div>
+        </details>
+        <div class="roster-bar"><button id="rosterEdit" type="button" aria-pressed="false">修改按鈕和角色</button><p id="rosterHint" hidden>點一個按鈕或角色就能改名、改內容或刪掉。只影響這台電腦。</p></div>
+        <details id="roleText"><summary id="roleTextLabel">名單裡沒有合適的，自己寫</summary>
+          <textarea id="roleInput" rows="3" aria-labelledby="roleTextLabel" placeholder="例如：會計，負責稅額與請款流程。自己寫的只用這一次；常用的按「修改按鈕和角色」加進名單"></textarea>
+        </details>
+      </div>
+      <div class="join-row">
+        <div class="field">
+          <label for="engineSel"><b class="step">3</b>選 AI</label>
+          <select id="engineSel"></select>
+        </div>
+        <div class="field">
+          <div class="field-head"><label for="modelSel">模型</label><button type="button" class="tip-btn" data-tip="model" aria-label="模型怎麼選">?</button></div>
+          <select id="modelSel" title="清單是會議室啟動時從各家 CLI 讀到的"></select>
+        </div>
+      </div>
+      <div class="join-row solo-only">
+        <div class="field">
+          <div class="field-head"><label for="nameInput">在會議裡的名稱</label></div>
+          <input id="nameInput" placeholder="不填就用資料夾名稱" autocomplete="off">
+        </div>
+        <div class="field">
+          <div class="field-head"><label for="sessionSel">帶入舊對話（session）</label><button type="button" class="tip-btn" data-tip="session" aria-label="什麼是 session">?</button></div>
+          <select id="sessionSel"><option value="">全新對話（最省額度）</option></select>
+        </div>
+      </div>
+      <p id="estimate" class="estimate solo-only"></p>
+      <label class="check solo-only"><input id="mutedChk" type="checkbox">先旁聽，我 @ 他才發言</label>
+      <div id="mcpField" class="field full-only" role="group" aria-labelledby="mcpLabel">
+        <div class="field-head"><span id="mcpLabel">外掛工具（MCP）</span><button type="button" class="tip-btn" data-tip="mcp" aria-label="什麼是 MCP">?</button></div>
+        <div id="mcpBox" class="mcp-box"></div>
+      </div>
+    </section>
+  </div>
+  <footer class="join-foot">
+    <p id="joinPicked" role="status"></p>
+    <button id="joinMoreBtn" type="button" title="同一個專案要好幾個角色時用：加入後視窗不關，專案還選著">加入，再加一位</button>
+    <button id="joinBtn" type="button" class="primary">加入會議</button>
+  </footer>
+</dialog>
+
+<dialog id="roleDlg" class="box-dlg roster-dlg" aria-labelledby="roleDlgTitle">
+  <form id="roleForm">
+    <h2 id="roleDlgTitle"></h2>
+    <div class="join-row">
+      <div class="field"><label for="roleName">角色名稱</label><input id="roleName" required maxlength="20" autocomplete="off" placeholder="例如：會計"></div>
+      <div class="field"><label for="roleGroup">分類</label><input id="roleGroup" required maxlength="20" list="roleGroups" autocomplete="off" placeholder="選現有的，或打新的"><datalist id="roleGroups"></datalist></div>
+    </div>
+    <p id="roleRenameNote" class="roster-note" hidden>這個角色有戰績。改名後會用新名稱重新累計，舊戰績留在原本的名稱下。</p>
+    <div class="field"><label for="roleTip">一句話說明（顯示在按鈕上）</label><input id="roleTip" required maxlength="60" autocomplete="off" placeholder="例如：稅額、傳票和請款對不對"></div>
+    <div class="field"><label for="roleDuty">職責（給 AI 看的，寫清楚要檢查什麼）</label><textarea id="roleDuty" rows="5" required maxlength="1000" placeholder="例如：會計，負責稅額、傳票與請款流程；每個金額都要說明怎麼算出來的"></textarea></div>
+    <div class="field"><label for="roleSteps">做事步驟（選填，一行一步）</label><textarea id="roleSteps" rows="5" maxlength="2400" aria-describedby="roleStepsNote" placeholder="例如：&#10;先列出這次有哪幾筆金額&#10;每筆對原始單據&#10;對不起來的寫出差多少"></textarea><p id="roleStepsNote" class="roster-note">工作有固定順序的角色才需要寫，AI 每次發言都會照這個順序做。只出意見的角色留空就好。</p></div>
+    <label class="check"><input id="roleMuted" type="checkbox">先旁聽，我 @ 他才發言</label>
+    <label class="check"><input id="roleStrong" type="checkbox">建議用較強的模型（比較吃額度）</label>
+    <p class="roster-error" role="alert"></p>
+    <div class="dlg-actions"><button id="roleRemove" type="button" class="danger" data-remove>刪掉角色</button><button type="button" data-close>取消</button><button class="primary">儲存</button></div>
+  </form>
+</dialog>
+
+<dialog id="sceneDlg" class="box-dlg roster-dlg" aria-labelledby="sceneDlgTitle">
+  <form id="sceneForm">
+    <h2 id="sceneDlgTitle"></h2>
+    <div class="field"><label for="sceneName">按鈕名稱</label><input id="sceneName" required maxlength="20" autocomplete="off" placeholder="例如：對帳"></div>
+    <div class="field" role="group" aria-labelledby="sceneRolesLabel"><span id="sceneRolesLabel">點了這個按鈕，要選好哪些角色</span><div id="sceneRoles" class="scene-roles"></div></div>
+    <p class="roster-note">建議選 3 個，其中一個負責挑毛病或查證，AI 才不會互相附和。</p>
+    <p class="roster-error" role="alert"></p>
+    <div class="dlg-actions"><button id="sceneRemove" type="button" class="danger" data-remove>刪掉按鈕</button><button type="button" data-close>取消</button><button class="primary">儲存</button></div>
+  </form>
+</dialog>
 
 <dialog id="permDlg" class="box-dlg perm-dlg" aria-labelledby="permTitle">
   <p id="permTitle"></p>
@@ -168,6 +223,7 @@
     <div class="dlg-actions">
       <a id="confirmExport" class="btn" href="/api/export">先匯出會議紀錄</a>
       <button id="confirmCancel" value="cancel">取消</button>
+      <button id="confirmAlt" value="alt"></button>
       <button id="confirmOk" value="ok"></button>
     </div>
   </form>
@@ -178,18 +234,23 @@
     <button type="button" data-uimode="simple" aria-pressed="true">精簡模式</button>
     <button type="button" data-uimode="full" aria-pressed="false">完整模式</button>
   </div>
+  <div class="ui-mode-note"><p id="uiModeNote"></p><button type="button" class="tip-btn" data-tip="uiMode" aria-label="精簡和完整模式差在哪">?</button></div>
   <button id="recordsBtn" type="button">戰績榜</button>
   <button id="historyBtn" type="button">歷史決議與待辦</button>
   <button id="tourBtn">重看新手引導</button>
   <a class="btn talk-only" href="/api/export">匯出會議紀錄 (.md)</a>
   <details id="accessBox" class="access full-only">
     <summary>允許讀取的資料夾 <span id="accessCount"></span></summary>
-    <p>在訊息裡貼資料夾的完整路徑（例如 D:\Project\xxx\docs），就會開放給這場會議的與會者讀取，只能讀不能改。</p>
-    <div id="grantList"></div>
-    <div class="field">
-      <label for="baseDirsInput">每場會議都開放（一行一個資料夾）</label>
+    <section>
+      <h4>只開放這場</h4>
+      <p>把資料夾的完整路徑貼進對話送出（例如 D:\Project\xxx\docs），這場的 AI 就能讀，不能改。</p>
+      <div id="grantList"></div>
+    </section>
+    <section>
+      <h4><label for="baseDirsInput">每場都開放</label></h4>
+      <p>一行一個資料夾。儲存後，之後每場會議的 AI 都能讀，不能改。</p>
       <textarea id="baseDirsInput" rows="3" placeholder="D:\Project\共用文件" spellcheck="false"></textarea>
-    </div>
+    </section>
     <button id="saveBaseBtn">儲存</button>
   </details>
   <div class="danger-zone" role="group" aria-labelledby="dangerLabel">
@@ -213,8 +274,10 @@
 <script src="js/avatar.js"></script>
 <script src="js/api.js"></script>
 <script src="js/ui.js"></script>
+<script src="js/item-names.js"></script>
 <script src="js/markdown.js"></script>
 <script src="js/app.js"></script>
+<script src="js/roles.js"></script>
 <script src="js/join.js"></script>
 <script src="js/members.js"></script>
 <script src="js/settings.js"></script>

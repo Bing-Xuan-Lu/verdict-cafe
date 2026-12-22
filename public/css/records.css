@@ -111,31 +111,105 @@
   flex-direction: column;
   gap: 1rem;
 }
-.rec-form fieldset {
-  border: 1px solid var(--line);
-  border-radius: var(--r-m);
-  padding: .9rem 1.1rem 1.1rem;
-  margin: 0;
+.rec-form h3 {
+  margin: 0 0 .2rem;
+  font-size: 1.25rem;
 }
-.rec-form legend {
-  padding: 0 .4rem;
+.rec-form h4 {
+  margin: 1.4rem 0 .1rem;
   font-size: 1.0625rem;
-  font-weight: 700;
 }
-.rec-grid {
+.rec-presets {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
-  gap: .8rem 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(11.5rem, 1fr));
+  gap: .6rem;
 }
-.rec-field {
+.rec-presets button {
   display: flex;
   flex-direction: column;
-  gap: .25rem;
-  font-size: 1rem;
+  align-items: flex-start;
+  gap: .2rem;
+  padding: .8rem .95rem;
+  text-align: left;
+  border-color: var(--line);
 }
-.rec-field input {
+.rec-presets b {
+  font-size: 1.0625rem;
+}
+.rec-presets span {
+  font-size: .9375rem;
+  line-height: 1.5;
+  color: var(--sub);
+}
+.rec-presets button[aria-pressed=true] {
+  background: var(--act-soft);
+  border-color: var(--act);
+  box-shadow: inset 0 0 0 1px var(--act);
+}
+#scoreCustom {
+  margin: .7rem 0 0;
+}
+.rec-fine {
+  border: 1px solid var(--line);
+  border-radius: var(--r-m);
+  padding: .8rem 1.1rem;
+}
+.rec-fine summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+.rec-slide {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 14rem 5.5rem;
+  align-items: center;
+  gap: .4rem 1.2rem;
+  padding: .6rem 0;
+  border-top: 1px solid var(--line);
+}
+.rec-slide small {
+  display: block;
+  font-size: .9375rem;
+  line-height: 1.5;
+  color: var(--sub);
+}
+.rec-slide input[type=range] {
   width: 100%;
-  font-size: 1rem;
+  padding: 0;
+  accent-color: var(--act);
+}
+.rec-slide output {
+  font-weight: 700;
+  text-align: right;
+}
+.rec-num {
+  grid-column: 2 / -1;
+  justify-self: end;
+}
+.rec-num input, .rec-tiers input {
+  width: 5rem;
+  margin: 0 .3rem;
+}
+.rec-tiers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .8rem 1.8rem;
+}
+.rec-warn {
+  margin: .6rem 0 0;
+  font-weight: 700;
+  color: var(--seal);
+}
+.rec-save {
+  position: sticky;
+  bottom: -1.8rem;
+  padding: .8rem 0;
+  border-top: 1px solid var(--line);
+  background: var(--paper);
+}
+.rec-empty + .rec-temp {
+  max-width: 34rem;
+  margin: -2.5rem auto 0;
+  text-align: center;
 }
 .rec-cap {
   margin-top: .9rem;
@@ -149,5 +223,14 @@
   }
   .rec-body {
     padding: 1rem;
+  }
+  .rec-slide {
+    grid-template-columns: minmax(0, 1fr) 5.5rem;
+  }
+  .rec-slide > span:first-child {
+    grid-column: 1 / -1;
+  }
+  .rec-save {
+    bottom: -1rem;
   }
 }

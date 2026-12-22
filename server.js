@@ -2,6 +2,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const { Meeting } = require('./lib/meeting/meeting');
+const { castRole, roleRoster } = require('./lib/meeting/casting');
 const { providers } = require('./lib/providers');
 const { refreshEngines, detectEngines, isUsable, unusableReason, validateModel, recommendedModel } = require('./lib/ai/engines');
 const { summarize, cachedSummary } = require('./lib/ai/summary');
@@ -10,6 +11,8 @@ const mcp = require('./lib/ai/mcp');
 const rooms = require('./lib/infra/rooms');
 const { Members, checkCard } = require('./lib/infra/members');
 const { Records } = require('./lib/infra/records');
+const { Roles } = require('./lib/infra/roles');
+const { DEFAULT_SCORING } = require('./lib/meeting/scoring');
 const { Decisions } = require('./lib/infra/decisions');
 
 let enginesReady = refreshEngines();
@@ -47,6 +50,7 @@ function allProjects() {
 
 const members = new Members();
 const records = new Records();
+const roles = new Roles();
 const decisions = new Decisions();
 
 /**
@@ -74,7 +78,9 @@ function seatMembers(ids) {
       name = saved.name;
       const { card, blocked, notes } = inspectCard(saved);
       if (blocked) throw new Error(blocked);
-      meeting.addParticipant(card);
+      // 步驟以角色名單現在的內容為準，改了步驟不用重存會員卡
+      const steps = roles.list().find((r) => r.name === card.roleName)?.steps;
+      meeting.addParticipant({ ...card, steps });
       return { name, ok: true, notes };
     } catch (e) {
       return { name, ok: false, error: e.message };
@@ -164,9 +170,15 @@ const routes = {
     validateModel(engine, b.model);
     b.mcp = mcp.validate(providers.get(engine), b.dir, b.mcp);
     const extra = b.sessionId ? await summaryFor(b) : {};
-    meeting.addParticipant({ ...b, engine, ...extra });
-    return { ok: true };
+    const seat = castRole(b, roles.list());
+    const name = meeting.addParticipant({ ...b, ...seat, engine, ...extra });
+    return { ok: true, name, ...(seat.roleName ? {} : { note: '這位沒有用角色名單裡的角色，算臨時的，存成會員卡才會上戰績榜。名單看 GET /api/roles' }) };
   },
+  'GET /api/roles': async () => roleRoster(roles.read(), records.leaderboard('role').items),
+  'POST /api/roles/save': async (b) => roles.saveRole(b),
+  'POST /api/roles/remove': async (b) => { roles.removeRole(b.name); return { ok: true }; },
+  'POST /api/scenes/save': async (b) => roles.saveScene(b),
+  'POST /api/scenes/remove': async (b) => { roles.removeScene(b.name); return { ok: true }; },
   'GET /api/members': async () => members.list().map((saved) => {
     const { blocked, notes } = inspectCard(saved);
     return { ...saved, blocked, notes };
@@ -174,11 +186,19 @@ const routes = {
   'POST /api/members': async (b) => members.save(meeting.participant(b.participantId), Boolean(b.overwrite)),
   'POST /api/members/remove': async (b) => members.remove(b.id),
   'POST /api/members/seat': async (b) => seatMembers([].concat(b.ids || [])),
-  'GET /api/records/leaderboard': async (b, query) => records.leaderboard(query.get('by') || 'role'),
-  'GET /api/records/scoring': async () => records.readScoring(),
+  'GET /api/records/leaderboard': async (b, query) => records.leaderboard(query.get('by') || 'role', members.list()),
+  'GET /api/records/scoring': async () => ({ scoring: records.readScoring(), defaults: DEFAULT_SCORING }),
+  'POST /api/records/preview': async (b) => records.leaderboard(b.by, members.list(), b.scoring),
   'POST /api/records/scoring': async (b) => records.saveScoring(b?.reset ? {} : b),
   'GET /api/meetings': async () => decisions.list(),
   'POST /api/meetings/read': async (b) => decisions.read(b.id),
+  'GET /api/finished': async () => rooms.listFinished(),
+  'GET /api/finished/replay': async (b, query) => rooms.readReplay(query.get('t')),
+  'POST /api/finished/remove': async (b) => {
+    const removed = rooms.deleteMeeting(b.startedAt);
+    if (!removed.length) throw new Error('找不到這場會議，可能已經刪掉了');
+    return { removed };
+  },
   'POST /api/participants/remove': async (b) => { meeting.removeParticipant(b.id); return { ok: true }; },
   'POST /api/participants/fresh': async (b) => { meeting.freshSession(b.id || b.name); return { ok: true }; },
   'POST /api/participants/mute': async (b) => { meeting.setMuted(b.id || b.name, Boolean(b.muted)); return { ok: true }; },
@@ -188,9 +208,9 @@ const routes = {
     return { ok: true };
   },
   'POST /api/desk': async (b) => {
-    if (b.act === 'argue') {
+    if (['argue', 'rewrite', 'ask'].includes(b.act)) {
       meeting.assertCanAsk();
-      runInBackground(meeting.argue(b.id));
+      runInBackground(meeting[b.act](b.id, { roundTokens: b.roundTokens, meetingTokens: b.meetingTokens }, b.text));
     } else {
       meeting.deskAction(b);
     }
@@ -222,7 +242,7 @@ const routes = {
   'POST /api/clear': async () => { meeting.clear(); return { ok: true }; },
   'POST /api/end': async (b) => {
     meeting.assertCanEnd();
-    runInBackground(meeting.end(b.cleanup !== false));
+    runInBackground(meeting.end(b.cleanup !== false, b.byAi === true));
     return { ok: true };
   },
 };

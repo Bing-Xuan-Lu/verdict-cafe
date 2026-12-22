@@ -2,6 +2,7 @@ const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 
+const { installSkill } = require('./lib/infra/skill');
 const { FIRST_PORT, MAX_ROOMS, openRooms, describeRoom, assertCanOpen } = require('./lib/infra/rooms');
 
 const [name, ...args] = process.argv.slice(2);
@@ -17,7 +18,9 @@ const USAGE = `用法：node room.js <指令> [--port 號碼]（不給號碼就�
   wait [--since N]      等這一輪講完或有權限申請，印出第 N 則之後的新訊息（JSON）
   watch [--warn 分] [--stop 分]  監看這一輪：換人報耗時、超過 --warn 分（預設 6）警告一次、有給 --stop 就到時自動中斷；與會者上次發言的上下文超過模型視窗 6 成時警告一次；發言中換動作（讀檔、搜尋、執行指令、寫回答）時印一行；整輪結束或主持人發下一輪就退出
   stop [--force]        關閉會議室；裡面還有會議時要加 --force
-  stop --all [--force]  關閉全部會議室`;
+  stop --all [--force]  關閉全部會議室
+  api <GET|POST> <名稱> [--file 檔案]  呼叫會議室介面，名稱不用寫 /api/，例如 api GET roles；POST 的 JSON 從 --file 或標準輸入讀
+  install-skill         把「讓 AI 主持會議」裝進這台電腦的 Claude Code、Codex、agy；會議室換資料夾或更新後要重跑`;
 
 /**
  * 取出「--名稱 值」的值
@@ -126,7 +129,30 @@ async function closeRoom(force) {
   console.log(`會議室已關閉：${baseUrl()}`);
 }
 
+/**
+ * 讀 POST 要送的 JSON；沒給就送空物件
+ */
+function readApiBody() {
+  const file = option('--file');
+  const raw = file ? fs.readFileSync(file, 'utf8') : process.stdin.isTTY ? '' : fs.readFileSync(0, 'utf8');
+  const text = raw.replace(/^\uFEFF/, '').trim();
+  return text ? JSON.parse(text) : {};
+}
+
 const commands = {
+  async api() {
+    const [method = '', route = ''] = args;
+    if (!/^(GET|POST)$/i.test(method) || !route) throw new Error(USAGE);
+    // Git Bash 會把開頭是 / 的參數改成 Windows 路徑，所以名稱不帶 /api/
+    const url = `/api/${route.replace(/^\/?api\//, '')}`;
+    console.log(JSON.stringify(await call(url, method.toUpperCase() === 'POST' ? readApiBody() : undefined), null, 1));
+  },
+  async 'install-skill'() {
+    const installed = installSkill();
+    if (!installed.length) throw new Error('這台電腦找不到 Claude Code、Codex 或 agy 的設定資料夾，沒有裝');
+    for (const x of installed) console.log(`已裝進 ${x.label}：${x.file}`);
+    console.log('重開 AI 對話後，講「你來主持會議」或輸入 /ai-meeting-host 就能用');
+  },
   async start() {
     if (args.includes('--new')) await pickFreePort();
     const running = await currentState();
