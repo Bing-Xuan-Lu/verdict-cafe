@@ -3,6 +3,7 @@ const fs = require('fs');
 const path = require('path');
 
 const { installSkill } = require('./lib/infra/skill');
+const { Drafts } = require('./lib/infra/drafts');
 const { FIRST_PORT, MAX_ROOMS, openRooms, describeRoom, assertCanOpen } = require('./lib/infra/rooms');
 
 const [name, ...args] = process.argv.slice(2);
@@ -107,10 +108,12 @@ function openPage() {
 }
 
 /**
- * 從預設號碼往後找第一個沒有會議室、也沒有別的程式在用的
+ * 從預設號碼往後找第一個沒有會議室、也沒有別的程式在用的；還有會議等著接回的號碼要跳過，不然開出來的不是新的一間
  */
 async function pickFreePort() {
+  const drafts = new Drafts();
   for (port = FIRST_PORT; port < FIRST_PORT + 50; port++) {
+    if (drafts.has(port)) continue;
     try {
       if (!await currentState()) return;
     } catch {
@@ -163,8 +166,10 @@ const commands = {
         throw new Error(`會議室沒有啟動成功，紀錄在 ${logFile()}：\n${fs.readFileSync(logFile(), 'utf8')}`);
       }
     }
+    const resumed = running ? null : await currentState();
     if (args.includes('--open')) openPage();
     console.log(`${running ? '會議室已經開著' : '會議室已啟動'}：${baseUrl()}`);
+    if (resumed?.messages.length) console.log(`接回了上次沒有正常關閉的會議，議題：${resumed.topic || '（無）'}，${resumed.messages.length} 則訊息。要開新的會，改用 start --new`);
     console.log(`要關掉：按網頁上的「關閉會議室」、雙擊 stop.bat，或執行 node room.js stop --port ${port}`);
   },
   async status() {

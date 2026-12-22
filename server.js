@@ -13,6 +13,8 @@ const { Records } = require('./lib/infra/records');
 const { Roles } = require('./lib/infra/roles');
 const { DEFAULT_SCORING } = require('./lib/meeting/scoring');
 const { Decisions } = require('./lib/infra/decisions');
+const { Drafts } = require('./lib/infra/drafts');
+const { isForeign } = require('./lib/infra/origin');
 
 let enginesReady = refreshEngines();
 
@@ -50,6 +52,7 @@ function allProjects() {
 const records = new Records();
 const roles = new Roles();
 const decisions = new Decisions();
+const drafts = new Drafts();
 
 /**
  * 對照這台電腦目前的狀況，檢查角色記住的 AI 能不能用
@@ -83,9 +86,11 @@ const PUBLIC_DIR = path.join(__dirname, 'public');
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml' };
 
 const clients = new Set();
+let closing = false;
 const meeting = new Meeting((state) => {
   const data = `data: ${JSON.stringify(state)}\n\n`;
   for (const res of clients) res.write(data);
+  if (!closing) drafts.saveSoon(PORT, () => meeting.toDraft());
 }, { records });
 
 /**
@@ -203,6 +208,23 @@ const routes = {
     }
     return { ok: true };
   },
+  'GET /api/pair/stats': async () => records.pairStats(),
+  'POST /api/pair': async (b) => {
+    const { pair } = meeting;
+    const acts = {
+      start: async () => { await pair.start(b); pair.go(); },
+      agree: () => { pair.agree(Array.isArray(b.scope) ? b.scope : []); pair.go(); },
+      continue: () => pair.continue(),
+      handOver: () => pair.handOver(),
+      skip: () => pair.skip(),
+      undo: () => pair.undo(),
+      finish: () => pair.finish(),
+    };
+    if (!Object.hasOwn(acts, b.act)) throw new Error('不認得的動作');
+    meeting.runner.setLimits({ roundTokens: b.roundTokens, meetingTokens: b.meetingTokens });
+    await acts[b.act]();
+    return { ok: true };
+  },
   'POST /api/mcp': async (b) => {
     const { supported, listFor } = providers.get(b.engine).mcp;
     return { supported, servers: listFor(b.dir).map((s) => ({ name: s.name, detail: s.detail })) };
@@ -235,6 +257,12 @@ const routes = {
 };
 
 const server = http.createServer(async (req, res) => {
+  if (isForeign(req.headers)) {
+    sendJson(res, 403, { error: '只接受這台電腦上會議室網頁和命令列的請求' });
+    return;
+  }
+  // 別的網站把會議室嵌進自己的頁面，就能騙使用者點到裡面的按鈕
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
   const url = new URL(req.url, `http://${HOST}:${PORT}`);
 
   if (url.pathname === '/api/events') {
@@ -279,12 +307,14 @@ const server = http.createServer(async (req, res) => {
  * 關閉會議室：停掉正在發言的 AI、通知開著的網頁、清掉會議用的暫時對話，再結束程式
  */
 async function shutdown() {
+  closing = true;
   meeting.stop();
   const deadline = Date.now() + 5000;
   while (meeting.isRunning() && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 100));
   for (const res of clients) res.end('event: closed\ndata: {}\n\n');
   meeting.recordHistory('關閉會議室');
   meeting.cleanupAll();
+  drafts.remove(PORT);
   rooms.unregister(PORT);
   process.exit(0);
 }
@@ -297,7 +327,18 @@ server.on('error', (e) => {
   process.exit(1);
 });
 
+/** 上次沒有正常關閉就接回那場會議；接不回來也要開得起來 */
+function resumeMeeting() {
+  try {
+    const draft = drafts.load(PORT);
+    if (draft) meeting.restoreDraft(draft);
+  } catch (e) {
+    console.error(`接不回上次的會議：${e.message}`);
+  }
+}
+
 rooms.assertCanOpen(PORT).then(() => server.listen(PORT, HOST, async () => {
+  resumeMeeting();
   rooms.register(PORT);
   rooms.purgeExpired();
   console.log(`會議室已啟動：http://${HOST}:${PORT}（正在檢查各家 AI…）`);

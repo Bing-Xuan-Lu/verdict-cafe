@@ -1,0 +1,38 @@
+/* 微互動：除了招牌，只在有事發生時動，系統設定「減少動畫」時由 style.css 全部關掉 */
+@property --spin { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+@keyframes spin { to { --spin: 360deg; } }
+
+/* 招牌：一道光沿著燈管慢慢跑，AI 發言或滑過去時變快變亮；店名隔一陣子閃一下，像真的燈管 */
+.sign { position: relative; }
+.sign::before { content: ""; position: absolute; inset: -4px; padding: 5px; border-radius: calc(var(--r-m) + 3px); background: conic-gradient(from var(--spin), transparent 0 55%, var(--frame) 78%, #fff 90%, var(--frame) 94%, transparent); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); filter: drop-shadow(0 0 6px var(--frame)); opacity: .8; transition: opacity .5s; pointer-events: none; animation: spin 9s linear infinite; }
+:is(body.talking .sign, .sign:hover)::before { opacity: 1; filter: drop-shadow(0 0 5px #fff) drop-shadow(0 0 12px var(--frame)); animation-duration: 2.8s; }
+.sign input { animation: neon 11s linear infinite; }
+@keyframes neon { 0%, 93%, 94.6%, 96%, 100% { opacity: 1; } 93.8% { opacity: .55; } 95.3% { opacity: .75; } }
+.side .lights button { transition: scale .15s; }
+.side .lights button:hover { scale: 1.2; }
+.sign.light-on { animation: light-on .7s ease-out; }
+@keyframes light-on { 0% { opacity: .25; } 35% { opacity: 1; } 50% { opacity: .55; } 100% { opacity: 1; } }
+
+/* 機台：正在發言的那台螢幕慢慢明暗，像開著機 */
+.person.busy .screen { animation: breathe 2.6s ease-in-out infinite; }
+@keyframes breathe { 50% { box-shadow: 0 0 30px 2px var(--glow); } }
+
+/* 等你決定時，左上角的狀態閃三下就停 */
+.meet-status.calling b { animation: calling 1.1s ease-in-out 3; }
+@keyframes calling { 50% { background: var(--glow); color: #14201f; } }
+
+/* 剛通過的步驟：打勾彈一下，那一列亮一下 */
+.pair-plan .just-done { animation: row-done 1.4s ease-out; }
+.pair-plan .just-done > b { animation: check-in .5s cubic-bezier(.3, 1.8, .5, 1); }
+@keyframes row-done { from { background: #bfe5cd; } }
+@keyframes check-in { from { scale: 0; rotate: -40deg; } }
+.pair-bar.grow i { animation: grow .9s ease-out; }
+@keyframes grow { from { width: var(--was); } }
+
+/* 定案：章從上面蓋下來，紙跟著震一下 */
+.stamping .seal { animation: stamp .42s .12s cubic-bezier(.5, 0, .9, .4) backwards; }
+@keyframes stamp { from { scale: 2.6; opacity: 0; } 70% { opacity: 1; } }
+.case.stamping { animation: thud .22s .54s ease-out; }
+@keyframes thud { 25% { translate: 0 4px; } 60% { translate: 0 -2px; } }
+.stamping .ruling { animation: ruling-in .5s .6s ease-out backwards; }
+@keyframes ruling-in { from { opacity: 0; } }

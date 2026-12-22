@@ -1,0 +1,81 @@
+.talk { flex: 1; min-height: 0; display: flex; }
+.talk:has(> .messages[hidden]) { display: none; }
+.talk .messages { min-width: 0; }
+.pair-card { flex: 0 0 25rem; display: flex; flex-direction: column; min-height: 0; background: var(--paper); border-left: 1px solid var(--line); overflow-wrap: anywhere; }
+.pair-main { flex: 1; min-height: 0; overflow-y: auto; padding: 1.3rem 1.4rem; }
+.pair-main > * + * { margin-top: .8rem; }
+.pair-card :is(h2, p) { margin-bottom: 0; }
+.pair-card h2 { font-size: 1.125rem; }
+.pair-card code { font-size: 1rem; }
+.pair-card textarea { width: 100%; resize: vertical; font-size: 1.0625rem; }
+.pair-card summary, .step-diff summary { cursor: pointer; font-size: 1rem; color: var(--act); }
+.pair-card ul { margin: .4rem 0 0; padding-left: 1.4rem; }
+.pair-card .pair-goal summary { font-size: 1.125rem; font-weight: 700; line-height: 1.6; color: var(--ink); list-style: none; }
+.pair-goal:not([open]) summary { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.pair-stage { font-weight: 700; color: var(--act); }
+.pair-paused { color: var(--warn); font-weight: 700; }
+.pair-count { display: flex; justify-content: space-between; gap: 1rem; color: var(--sub); }
+.pair-main > .pair-bar { height: 6px; margin-top: .4rem; border-radius: 3px; background: var(--line); overflow: hidden; }
+.pair-bar i { display: block; height: 100%; background: var(--act); }
+.pair-plan { list-style: none; margin: 0; padding: 0; }
+.pair-plan li { display: grid; grid-template-columns: 1.7rem minmax(0, 1fr); padding: .4rem .6rem; border-radius: var(--r-m); }
+.pair-plan li > b { color: var(--act); }
+.pair-plan .done > div { display: flex; justify-content: space-between; gap: .6rem; }
+.pair-plan .wait, .pair-plan .wait > b { color: var(--sub); }
+.pair-plan .now { margin: .3rem 0; padding: .8rem .6rem; background: var(--act-soft); }
+.pair-plan .now > div > * + * { margin-top: .3rem; }
+.pair-plan .pair-back { color: var(--warn); font-weight: 700; }
+.pair-files { flex: none; align-self: flex-start; padding: 0; border: 0; background: none; color: var(--act); text-decoration: underline; }
+.pair-more { display: none; }
+.pair-acts { display: flex; flex-wrap: wrap; gap: .6rem; padding: 1rem 1.4rem; border-top: 1px solid var(--line); }
+.pair-acts button { flex: 1 1 auto; padding-inline: .5rem; white-space: nowrap; }
+.pair-acts .primary { flex-basis: 100%; }
+
+.step-folds { max-width: 62rem; }
+.step-fold { border-bottom: 1px solid var(--line); }
+.step-fold > summary { display: flex; align-items: baseline; gap: .8rem; padding: .55rem .2rem; cursor: pointer; font-size: 1.0625rem; }
+.step-fold > summary b { color: var(--act); }
+.step-fold > summary small { margin-left: auto; flex: none; font-size: 1rem; color: var(--sub); }
+.step-fold > summary small::after { content: " ▸"; }
+.step-fold[open] > summary small::after { content: " ▾"; }
+.step-fold > div { display: flex; flex-direction: column; gap: 1.4rem; padding: .8rem 0 1.6rem; }
+.step-now { max-width: 62rem; }
+.step-now h2 { margin: 0; font-size: 1.1875rem; }
+.step-now p { margin: .3rem 0 0; font-size: 1.0625rem; overflow-wrap: anywhere; }
+
+/* Pair 時用不到的先收起來，把高度讓給對話 */
+body.pairing :is(.topbar, .chips, .controls > .control, .talk-only) { display: none; }
+body.pairing .messages { gap: 1.4rem; padding-top: 1.3rem; }
+body.pairing .composer { flex-flow: row wrap; align-items: center; padding-block: .8rem; }
+body.pairing .composer[hidden] { display: none; }
+body.pairing .composer textarea { flex: 1 1 20rem; width: auto; height: 2.9rem; min-height: 2.9rem; }
+body.pairing .send-more { flex: 1 1 100%; }
+
+.pair-dlg h2 { margin: 0; }
+.pair-dlg .tip-btn { color: var(--act); }
+.pair-dlg form > .field, .pair-dlg .join-row, .pair-dlg .check { margin-top: 1rem; }
+.pair-dlg textarea { width: 100%; resize: vertical; }
+.pair-note { margin: .5rem 0 0; color: var(--sub); }
+.pair-note:empty { display: none; }
+.pair-stats { margin-top: .8rem; }
+.pair-stats ul { margin: .3rem 0 0; padding-left: 1.4rem; }
+.pair-note.warn { color: var(--warn); font-weight: 700; }
+.step-diff { margin-top: .6rem; }
+.step-diff pre { margin: .5rem 0 0; padding: .7rem 0; max-height: 26rem; overflow: auto; background: var(--code); border-radius: var(--r-s); font-size: 1rem; line-height: 1.6; }
+.step-diff pre span { display: block; width: max-content; min-width: 100%; padding: 0 .9rem; }
+.step-diff .at { color: var(--sub); }
+.step-diff .add { background: #d9f2e1; color: #14532d; }
+.step-diff .del { background: #fbe0de; color: #7f1d1d; }
+@media (max-width: 80rem) {
+  .talk:has(> .messages:not([hidden])) { flex-direction: column; }
+  .pair-card { order: -1; flex: none; max-height: 50vh; border-left: 0; border-bottom: 1px solid var(--line); }
+  .pair-main { padding: .8rem 1.75rem; }
+  .pair-main > * + * { margin-top: .5rem; }
+  .pair-acts { padding: .6rem 1.75rem; }
+  .pair-acts button, .pair-acts .primary { flex: 0 1 auto; }
+  .pair-more { display: inline-block; }
+  .pair-card:not(.all) :is(.pair-goal, .pair-plan .done, .pair-plan .wait) { display: none; }
+}
+@media (max-width: 60rem) {
+  .pair-main, .pair-acts { padding-inline: 1rem; }
+}

@@ -6,9 +6,9 @@ const { createRegistry } = require('../../lib/providers');
 const { normalizeScoring } = require('../../lib/meeting/scoring');
 
 /**
- * 照介面做一家假的 AI；replies 依序是它每次的回答，放 Error 就代表那次失敗
+ * 照介面做一家假的 AI；replies 依序是它每次的回答，放 Error 就代表那次失敗，放 {text, lastContext} 可以指定對話用了多少，加 compacted 代表這次壓縮過
  * @param {string} id
- * @param {(string|Error)[]} [replies]
+ * @param {(string|Error|{text: string, lastContext?: number, compacted?: boolean})[]} [replies]
  */
 function fakeProvider(id, replies = []) {
   const calls = [];
@@ -22,7 +22,8 @@ function fakeProvider(id, replies = []) {
       calls.push(opt);
       const reply = replies.length ? replies.shift() : '無補充';
       if (reply instanceof Error) throw reply;
-      return { text: reply, sessionId: opt.resumeId || `${id}-${calls.length}`, usage: { context: 10, output: 1 } };
+      const { text, compacted, ...more } = typeof reply === 'string' ? { text: reply } : reply;
+      return { text, sessionId: opt.resumeId || `${id}-${calls.length}`, usage: { context: 10, output: 1, ...more }, compacted };
     },
     deleteSession: (sessionId) => { deleted.push(sessionId); return true; },
     findSessionFile: () => null,
@@ -42,11 +43,11 @@ function openMeeting(t, providers) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'meet-test-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const history = { records: [], addHistory(r) { this.records.push(r); }, saveReplay() {} };
-  const records = { saved: [], saveMatch(m) { this.saved.push(m); }, readScoring: () => normalizeScoring() };
+  const records = { saved: [], steps: [], saveMatch(m) { this.saved.push(m); }, savePairStep(s) { this.steps.push(s); }, readScoring: () => normalizeScoring() };
   const meeting = new Meeting(() => {}, {
     providers: createRegistry(providers), history, records,
     slots: { withSlot: (job) => job(), MAX_SPEAKING: 5 },
-    meetingsDir: path.join(root, 'meetings'), baseDirs: () => [],
+    meetingsDir: path.join(root, 'meetings'), pairDir: path.join(root, 'pair'), baseDirs: () => [],
   });
   const dir = (name) => {
     const full = path.join(root, name);

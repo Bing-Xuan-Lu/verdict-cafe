@@ -39,6 +39,14 @@ test('整場到上限後，每次發問只回一位；同時作答直接不開�
   assert.match(said(), /這一輪沒有開始/);
 });
 
+test('對話壓縮過，下次發言重給一次完整規則，再下次就不用', async (t) => {
+  const { meeting, list, said } = seat(t, { a: ['一', { text: '二', compacted: true }] });
+  for (const text of ['第一題', '第二題', '第三題', '第四題']) await meeting.send({ ...OPT, text });
+  assert.deepEqual(list[0].calls.map((c) => c.prompt.includes('以 @a 的身分參加會議')), [true, false, true, false]);
+  assert.ok(list[0].calls.every((c) => c.autoCompact));
+  assert.match(said(), /@a 的對話太長，已自動壓縮/);
+});
+
 test('0 是不限；剛好是最後一位時不用說暫停', async (t) => {
   const { meeting, spoke, said } = seat(t, { a: ['看 a.js:1'], b: ['看 b.js:1'] });
   await meeting.send({ ...OPT, text: '現況', roundTokens: 0, meetingTokens: 0 });

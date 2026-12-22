@@ -8,6 +8,8 @@
 <link rel="stylesheet" href="css/style.css">
 <link rel="stylesheet" href="css/records.css">
 <link rel="stylesheet" href="css/history.css">
+<link rel="stylesheet" href="css/pair.css">
+<link rel="stylesheet" href="css/motion.css">
 </head>
 <body data-stage="empty">
 <div class="app">
@@ -37,6 +39,7 @@
       <input id="topicInput" placeholder="這場會議要討論什麼？寫完按 Enter" autocomplete="off">
       <span id="topicState" class="field-state" role="status"></span>
       <button id="reqBtn" type="button" class="req-btn full-only" popovertarget="reqBox"></button>
+      <button id="pairBtn" type="button">Pair 寫程式</button>
       <button id="endBtn" class="primary">結束會議</button>
     </header>
 
@@ -49,7 +52,10 @@
       <button id="usageTip" type="button" class="tip-btn" data-tip="usage" aria-label="用量怎麼看" hidden>?</button>
     </div>
 
-    <section id="messages" class="messages"></section>
+    <div class="talk">
+      <section id="messages" class="messages"></section>
+      <section id="pairCard" class="pair-card" aria-label="Pair 進度" hidden></section>
+    </div>
     <section id="desk" class="desk" hidden>
       <div class="desk-side">
         <div id="deskList"></div>
@@ -79,29 +85,18 @@
             <option value="detail">詳細</option>
           </select>
         </span>
-        <button id="sendMoreBtn" type="button" class="more-btn full-only" aria-expanded="false" aria-controls="sendMore">進階發言設定<span id="sendMoreState"></span></button>
-        <span id="status" class="status"></span>
+        <button id="sendMoreBtn" type="button" class="more-btn full-only" aria-expanded="false" aria-controls="sendMore">更多設定<span id="sendMoreState"></span></button>
         <span class="send-acts">
           <button id="stopBtn" disabled>停止</button>
           <button id="sendBtn" class="primary">送出</button>
         </span>
       </div>
       <div id="sendMore" class="send-more" hidden>
-        <div class="send-group" role="group" aria-labelledby="sendGroupTimes">
-          <b id="sendGroupTimes">講幾次</b>
-          <span class="control"><label for="roundsInput">每人答幾次</label><input id="roundsInput" type="number" min="1" max="5" value="1"><span id="roundsNote" hidden>「各自作答」用不到</span></span>
-          <span class="control"><label for="maxInput">這次最多幾則</label><input id="maxInput" type="number" min="1" max="30" value="8"><button type="button" class="tip-btn" data-tip="rounds" aria-label="每人答幾次與最多幾則是什麼">?</button></span>
-        </div>
-        <div class="send-group" role="group" aria-labelledby="sendGroupTokens">
-          <b id="sendGroupTokens">用多少額度</b>
-          <span class="control"><label for="roundTokensInput">這次用量上限</label><input id="roundTokensInput" class="tokens" type="number" min="0" step="100" value="1500"><span>k token<span id="roundTokensNote" class="limit-note"></span></span></span>
-          <span class="control"><label for="meetingTokensInput">整場用量上限</label><input id="meetingTokensInput" class="tokens" type="number" min="0" step="500" value="5000"><span>k token<span id="meetingTokensNote" class="limit-note"></span></span><button type="button" class="tip-btn" data-tip="budget" aria-label="用量上限怎麼設">?</button></span>
-        </div>
-        <div class="send-group" role="group" aria-labelledby="sendGroupText">
-          <b id="sendGroupText">這次發問</b>
-          <span class="control"><label class="check"><input id="liteChk" type="checkbox">只是問問題（省額度，不會排進決議桌）</label><button type="button" class="tip-btn" data-tip="lite" aria-label="什麼時候勾只是問問題">?</button></span>
-          <span class="control"><label class="check"><input id="pastedChk" type="checkbox">貼上別的 AI 寫的</label><button type="button" class="tip-btn" data-tip="pasted" aria-label="為什麼要標明是別的 AI 寫的">?</button></span>
-        </div>
+        <span class="control"><label for="budgetSel">最多花多少額度</label><select id="budgetSel"></select><button type="button" class="tip-btn" data-tip="budget" aria-label="額度怎麼選">?</button></span>
+        <span class="control talk-only"><label for="maxInput">AI 最多講幾則就停</label><input id="maxInput" type="number" min="1" max="30" value="8"></span>
+        <span id="roundsControl" class="control talk-only"><label for="roundsInput">每人答幾次</label><input id="roundsInput" type="number" min="1" max="5" value="1"><button type="button" class="tip-btn" data-tip="rounds" aria-label="每人答幾次與最多講幾則是什麼">?</button></span>
+        <span class="control talk-only"><label class="check"><input id="liteChk" type="checkbox">只是問問題，不用排進決議桌（比較省）</label><button type="button" class="tip-btn" data-tip="lite" aria-label="什麼時候勾只是問問題">?</button></span>
+        <span class="control talk-only"><label class="check"><input id="pastedChk" type="checkbox">這段是別的 AI 寫的，不是我的要求</label><button type="button" class="tip-btn" data-tip="pasted" aria-label="為什麼要標明是別的 AI 寫的">?</button></span>
       </div>
     </footer>
   </main>
@@ -124,13 +119,14 @@
         <p id="roleAlert" class="role-alert" role="status" hidden></p>
         <div id="scenePick" class="scene-pick" role="group" aria-labelledby="roleLabel"></div>
         <div id="rolePicked" class="role-picked" aria-live="polite"></div>
-        <details id="roleAll"><summary>自己挑角色（全部名單）</summary>
+        <details id="roleAll"><summary>自己挑角色</summary>
+          <p id="roleHint" class="role-hint"></p>
           <div id="rolePick" class="role-pick"></div>
         </details>
-        <div class="roster-bar"><button id="rosterEdit" type="button" aria-pressed="false">修改按鈕和角色</button><p id="rosterHint" hidden>點一個按鈕或角色就能改名、改內容或刪掉。只影響這台電腦。</p></div>
         <details id="roleText"><summary id="roleTextLabel">名單裡沒有合適的，自己寫</summary>
           <textarea id="roleInput" rows="3" aria-labelledby="roleTextLabel" placeholder="例如：會計，負責稅額與請款流程。自己寫的只用這一次；常用的按「修改按鈕和角色」加進名單"></textarea>
         </details>
+        <div class="roster-bar"><button id="rosterEdit" type="button" aria-pressed="false">修改按鈕和角色</button><p id="rosterHint" hidden>點一個按鈕或角色就能改名、改內容或刪掉。只影響這台電腦。</p></div>
       </div>
       <div class="join-row">
         <div class="field">
@@ -209,6 +205,23 @@
   </div>
 </dialog>
 
+<dialog id="pairDlg" class="box-dlg pair-dlg" aria-labelledby="pairDlgTitle">
+  <form id="pairForm">
+    <div class="field-head"><h2 id="pairDlgTitle">Pair 寫程式</h2><button type="button" class="tip-btn" data-tip="pair" aria-label="Pair 是什麼，什麼時候用">?</button></div>
+    <p>要動手改程式時才用；只是討論或找問題，直接發問就好。</p>
+    <p>一位改檔（Driver），另一位說下一步、檢查改得對不對（Navigator），一小步一小步做。會先列出要改哪些檔，你同意才開始。</p>
+    <div class="field"><label for="pairGoal">這次要做什麼</label><textarea id="pairGoal" rows="3" required maxlength="2000" placeholder="例如：自動存檔改成一秒一次，當機時最多掉一秒的內容"></textarea></div>
+    <div class="join-row">
+      <div class="field"><label for="pairDriver">誰改檔（Driver）</label><select id="pairDriver"></select></div>
+      <div class="field"><label for="pairNavigator">誰看（Navigator）</label><select id="pairNavigator"></select></div>
+    </div>
+    <p id="pairWho" class="pair-note" role="status"></p>
+    <div class="pair-stats"><b>在網咖改檔的紀錄</b><ul id="pairStats"></ul></div>
+    <label id="pairSwapRow" class="check"><input id="pairSwap" type="checkbox">每 3 步互換角色</label>
+    <div class="dlg-actions"><button type="button" data-close>取消</button><button class="primary">列出要改哪些檔</button></div>
+  </form>
+</dialog>
+
 <dialog id="confirmDlg" class="box-dlg confirm-dlg" aria-labelledby="confirmTitle">
   <form method="dialog">
     <p id="confirmTag" class="confirm-tag"></p>
@@ -270,11 +283,20 @@
 <script src="js/ui.js"></script>
 <script src="js/item-names.js"></script>
 <script src="js/markdown.js"></script>
+<script src="js/format.js"></script>
 <script src="js/app.js"></script>
+<script src="js/seats.js"></script>
+<script src="js/messages.js"></script>
+<script src="js/permission.js"></script>
+<script src="js/lifecycle.js"></script>
+<script src="js/limits.js"></script>
+<script src="js/composer.js"></script>
+<script src="js/ui-mode.js"></script>
 <script src="js/roles.js"></script>
 <script src="js/join.js"></script>
 <script src="js/settings.js"></script>
 <script src="js/desk.js"></script>
+<script src="js/pair.js"></script>
 <script src="js/records.js"></script>
 <script src="js/history.js"></script>
 <script src="js/shop.js"></script>

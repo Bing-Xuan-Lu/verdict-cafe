@@ -192,7 +192,7 @@ function renderPickedRoles() {
   const seated = pickedScene?.roles.filter((name) => isRoleSeated({ name })) || [];
   setHtml($('rolePicked'), [
     seated.length ? `<p>已經在場、不用再加：${esc(seated.join('、'))}</p>` : '',
-    pickedRoles.length ? `<p>會加入這 ${pickedRoles.length} 位${many ? '。沒記住平常用哪家的，用下面選的 AI' : ''}：</p><ul>${pickedRoles.map((r) => `<li><b>${esc(r.name)}</b><span>${esc(r.tip)}${many ? `<br>由 ${esc(aiText(engineFor(r)))} 擔任` : r.usual ? `<br>${esc(usualText(r))}` : ''}</span><button type="button" data-drop="${esc(r.name)}" aria-label="不要${esc(r.name)}" title="不要這一位">✕</button></li>`).join('')}</ul>` : '',
+    pickedRoles.length ? `<p>會加入這 ${pickedRoles.length} 位${!many ? '' : pickedRoles.some(usualOf) ? '，沒寫由誰擔任的用下面選的 AI' : '，都用下面選的 AI'}：</p><ul>${pickedRoles.map((r) => `<li><b>${esc(r.name)}</b><span>${esc([r.tip, usualText(r)].filter(Boolean).join('｜'))}</span><button type="button" data-drop="${esc(r.name)}" aria-label="不要${esc(r.name)}" title="不要這一位">✕</button></li>`).join('')}</ul>` : '',
   ].join(''));
 }
 
@@ -264,7 +264,7 @@ async function onSessionChange() {
       heavy = est.perTurn >= 100000;
       const [min, max] = est.callsPerTurn || [];
       const many = max ? `它回答一次會呼叫模型好幾次，實際可能是 ${fmtTokens(est.perTurn * min)}～${fmtTokens(est.perTurn * max)}。` : '';
-      text = `會先讓 ${engineLabel(s.engine)} 讀一次這場對話整理成摘要，約用 ${fmtTokens(est.perTurn)} token（${est.method}）。${many}只有第一次要付，之後每次發言只多帶約 1～2k token 的摘要。`;
+      text = `會先讓 ${engineLabel(s.engine)} 讀一次這場對話整理成摘要，約用 ${fmtTokens(est.perTurn)} token（${est.method}）。${many}只有第一次要付，之後每次發言只多帶約 1,000～2,000 token 的摘要。`;
     }
   } catch { text = '估不出這場對話的用量，還是可以帶入。'; }
   if (s.id !== pickedSession()?.id) return;

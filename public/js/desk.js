@@ -85,6 +85,22 @@ function deskMainHtml(items) {
     <ol class="case-log">${x.log.map((l) => `<li><button data-jump="${l.message}" title="看原文">${timeOf(l.time)} ${esc(l.from)}</button><span>${withCode(l.text)}</span></li>`).join('')}</ol></details></article>`;
 }
 
+/** 上次畫的是哪一題、定案了沒，用來分辨「剛剛定案」和「打開早就定案的」 */
+let drawnCase = { id: '', decided: true };
+
+/**
+ * 剛定案的那一題把章蓋下去；章在最上面，先捲回去才看得到
+ * @param {object[]} items
+ */
+function stampIfDecided(items) {
+  const decided = Boolean(items.find((x) => x.id === deskPick)?.decision);
+  const just = decided && !drawnCase.decided && drawnCase.id === deskPick;
+  drawnCase = { id: deskPick, decided };
+  if (!just) return;
+  $('deskMain').scrollTop = 0;
+  $('deskMain').querySelector('.case').classList.add('stamping');
+}
+
 /**
  * 內容沒變就不重畫，重畫時留住正在打的字
  */
@@ -97,6 +113,7 @@ function renderDeskView() {
   setHtml($('deskList'), deskListHtml(items));
   const typing = document.activeElement?.id === 'ownInput';
   if (!setHtml($('deskMain'), deskMainHtml(items))) return;
+  stampIfDecided(items);
   const own = $('ownInput');
   if (!own) return;
   own.value = deskDrafts[deskPick] || '';
@@ -112,6 +129,7 @@ function showView(view) {
   $('messages').hidden = view !== 'talk';
   $('desk').hidden = view !== 'desk';
   document.querySelector('.composer').hidden = view === 'desk';
+  renderPair();
   if (view === 'talk') $('messages').scrollTop = $('messages').scrollHeight;
 }
 

@@ -1,0 +1,286 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const path = require('path');
+const { execFileSync } = require('child_process');
+const { fakeProvider, openMeeting, untilIdle } = require('./helpers/fakes');
+const { readNavigator } = require('../lib/meeting/pair-prompt');
+
+const next = (task) => `【下一步】${task}\n【做完的樣子】看得到 ${task}`;
+const edit = (from, to, file = 'a.js') => `<<<EDIT ${file}>>>\n${from}\n<<<TO>>>\n${to}\n<<<END>>>`;
+const SCOPE = '【會改】a.js｜主程式\n【會改】.env｜不該列\n【後面還有】第一版｜第二版';
+const ASK = { mode: 'direct', length: 'brief', rounds: 1, maxTurns: 8 };
+
+/**
+ * 兩位 AI 在同一個有 git 的專案；d、n 依序是他們每次的回答
+ */
+function room(t, { d = [], n = [] }) {
+  const drv = fakeProvider('d', d);
+  const nav = fakeProvider('n', n);
+  const r = openMeeting(t, [drv, nav]);
+  const dir = r.dir('shop');
+  fs.writeFileSync(path.join(dir, 'a.js'), 'v0\n');
+  fs.writeFileSync(path.join(dir, 'b.js'), 'b0\n');
+  const git = (...args) => execFileSync('git', args, { cwd: dir, stdio: 'ignore' });
+  git('init', '-q');
+  git('add', '-A');
+  r.meeting.addParticipant({ dir, name: '甲', engine: 'd', role: '寫' });
+  r.meeting.addParticipant({ dir, name: '乙', engine: 'n', role: '看' });
+  const { meeting } = r;
+  return { ...r, drv, nav, dir, makeDir: r.dir, pair: meeting.pair, read: (f = 'a.js') => fs.readFileSync(path.join(dir, f), 'utf8'), errors: () => meeting.messages.filter((m) => m.kind === 'error').map((m) => m.text) };
+}
+
+/**
+ * 開始並同意範圍，跑到要等主持人為止
+ */
+async function begin(r, opt = {}) {
+  await r.pair.start({ goal: '升到 v9', driver: '甲', navigator: '乙', ...opt });
+  await r.pair.run();
+  assert.equal(r.pair.view().phase, 'agree');
+  r.pair.agree(['a.js']);
+  await r.pair.run();
+}
+
+test('一步一步做完：範圍要先同意，Navigator 只收這一步的改動，結束後收回權限並留下紀錄', async (t) => {
+  const r = room(t, {
+    n: [SCOPE, next('改成 v1'), `【過】\n【記住】版本寫在 a.js\n${next('改成 v2')}`, '【全部做完】好了'],
+    d: [`改好\n${edit('v0', 'v1')}`, edit('v1', 'v2')],
+  });
+  await r.pair.start({ goal: '升到 v9', driver: '甲', navigator: '乙' });
+  await r.pair.run();
+  assert.deepEqual(r.pair.view().proposal, [{ path: 'a.js', why: '主程式' }]);
+  assert.equal(r.read(), 'v0\n');
+  r.pair.agree(['a.js']);
+  await r.pair.run();
+  assert.equal(r.pair.view().phase, 'finished');
+  assert.equal(r.read(), 'v2\n');
+  assert.deepEqual(r.records.steps.map(({ n, engine, rejects, tokens }) => ({ n, engine, rejects, tokens })), [{ n: 1, engine: 'd', rejects: 0, tokens: 11 }, { n: 2, engine: 'd', rejects: 0, tokens: 11 }]);
+  const review = r.nav.calls[3].prompt;
+  assert.match(review, /-v1\n\+v2/);
+  assert.doesNotMatch(review, /-v0/);
+  assert.match(r.meeting.messages.find((m) => m.from === '甲').text, /改好\n（改了 a\.js）/);
+  assert.match(r.meeting.messages.find((m) => m.from === '甲').diff, /\+v1/);
+  r.pair.finish();
+  assert.equal(r.meeting.permissions.code, null);
+  assert.equal(r.meeting.snapshot().pair, null);
+  assert.equal(fs.readdirSync(path.join(r.root, 'pair')).length, 0);
+  const [{ file }] = await r.meeting.end(true, false);
+  const doc = fs.readFileSync(file, 'utf8');
+  assert.match(doc, /Pair：每一步改了什麼/);
+  assert.match(doc, /1\. 改成 v1（通過）\n {3}- 改了：a\.js\n {3}- @甲 改，@乙 看/);
+  assert.deepEqual(r.errors(), []);
+});
+
+test('做錯會退回，Driver 收到意見；退回 3 次就停，等主持人', async (t) => {
+  const no = '【要改】\n【意見 @甲】不是 v9';
+  const r = room(t, { n: [SCOPE, next('改成 v9'), no, no, no, '【全部做完】'], d: [edit('v0', 'v1'), edit('v1', 'v2'), edit('v2', 'v3'), edit('v3', 'v9')] });
+  await begin(r);
+  assert.match(r.drv.calls[1].prompt, /【意見 O1 @甲】不是 v9/);
+  assert.match(r.drv.calls[1].prompt, /還沒回應的意見：O1/);
+  assert.match(r.pair.view().paused, /退回 3 次/);
+  assert.equal(r.read(), 'v3\n');
+  await r.meeting.send({ ...ASK, text: '直接寫 v9' });
+  await untilIdle(r.meeting);
+  assert.match(r.drv.calls[3].prompt, /直接寫 v9/);
+  assert.equal(r.pair.view().phase, 'finished');
+  assert.deepEqual(r.pair.view().steps[0].rejects, 3);
+});
+
+test('每 3 步互換角色時對話留著，只換規則', async (t) => {
+  const pass = (k) => `【過】\n${next(`改成 v${k + 1}`)}`;
+  const r = room(t, {
+    n: [SCOPE, next('改成 v1'), pass(1), pass(2), pass(3), edit('v3', 'v4')],
+    d: [edit('v0', 'v1'), edit('v1', 'v2'), edit('v2', 'v3'), '【全部做完】'],
+  });
+  await begin(r, { swap: true });
+  assert.equal(r.read(), 'v4\n');
+  assert.equal(r.pair.view().driver, '乙');
+  assert.equal(r.nav.calls[5].resumeId, 'n-1');
+  assert.match(r.nav.calls[5].prompt, /你現在是 Driver/);
+  assert.doesNotMatch(r.nav.calls[5].prompt, /你沒有前面的對話/);
+  assert.deepEqual([...r.nav.deleted, ...r.drv.deleted], []);
+  assert.equal(r.pair.view().phase, 'finished');
+});
+
+test('對話太長才換，只換太長的那一位，新對話帶著目標、步驟、試過不行的和上一步的完整內容', async (t) => {
+  const r = room(t, {
+    n: [SCOPE, next('改成 v1'), `【過】\n【記住】規則1\n${next('改成 v2')}`, '【要改】\n【意見 @甲】少了註解', `【過】\n${next('改成 v3')}`, '【全部做完】'],
+    d: [edit('v0', 'v1'), `先試這樣\n${edit('v1', 'vX')}`, { text: edit('vX', 'v2'), lastContext: 150000 }, edit('v2', 'v3')],
+  });
+  await r.pair.start({ goal: '升到 v9', driver: '甲', navigator: '乙' });
+  await r.pair.run();
+  r.meeting.addMessage('主持人', '註解用中文', 'host');
+  r.pair.agree(['a.js']);
+  await r.pair.run();
+  assert.equal(r.read(), 'v3\n');
+  assert.equal(r.drv.calls[2].resumeId, 'd-1');
+  const fresh = r.drv.calls[3];
+  assert.equal(fresh.resumeId, null);
+  for (const kept of [/升到 v9/, /記住：規則1/, /試過不行，不要再犯：少了註解/, /註解用中文/, /先試這樣/, /-v1\n\+v2/, /第 3 步：改成 v3/]) assert.match(fresh.prompt, kept);
+  assert.deepEqual(r.nav.deleted, []);
+  assert.equal(r.pair.view().phase, 'finished');
+});
+
+test('下一段 Pair 帶著上一段做完的步驟和要記住的規則', async (t) => {
+  const r = room(t, {
+    n: [SCOPE, next('改成 v1'), '【過】\n【記住】版本寫在 a.js\n【全部做完】', SCOPE, next('改成 v2'), '【全部做完】'],
+    d: [edit('v0', 'v1'), edit('v1', 'v2')],
+  });
+  await begin(r);
+  r.pair.finish();
+  await begin(r, { goal: '第二段' });
+  for (const call of [r.nav.calls[3], r.drv.calls[1]]) {
+    assert.equal(call.resumeId, null);
+    assert.match(call.prompt, /前幾次 Pair 做過的[^]*「升到 v9」\n1\. 改成 v1[^]*記住：版本寫在 a\.js/);
+  }
+});
+
+test('改到範圍外要主持人決定：同意就接著審查，拒絕就請 Driver 想別的做法', async (t) => {
+  const r = room(t, { n: [SCOPE, next('改 b'), `【過】\n${next('再改 b')}`, '【全部做完】'], d: [edit('b0', 'b1', 'b.js'), edit('b1', 'b2', 'b.js'), edit('v0', 'v1')] });
+  await begin(r);
+  assert.equal(r.read('b.js'), 'b0\n');
+  assert.throws(() => r.pair.continue(), /等你決定/);
+  r.meeting.decide(r.meeting.snapshot().pending[0].id, 'once');
+  await untilIdle(r.meeting);
+  assert.equal(r.read('b.js'), 'b1\n');
+  r.meeting.decide(r.meeting.snapshot().pending[0].id, 'deny');
+  await untilIdle(r.meeting);
+  assert.equal(r.read('b.js'), 'b1\n');
+  assert.match(r.drv.calls[2].prompt, /主持人拒絕 @甲 修改 b\.js/);
+  assert.equal(r.read(), 'v1\n');
+  assert.equal(r.pair.view().phase, 'finished');
+});
+
+test('步驟清單跟著 Navigator 更新，沒改檔就通過的不算一步，連續兩次就停', async (t) => {
+  const named = (name, rest) => `${next(name)}\n【步驟名】${name}\n【後面還有】${rest}`;
+  const r = room(t, {
+    n: [SCOPE, named('第一版', '第二版｜說明'), `【過】\n${next('第二版')}`, `【過】\n${named('第二版', '說明')}`, `【過】\n${named('第二版', '說明')}`, `【過】\n${named('說明', '沒有')}`, '【全部做完】'],
+    d: [edit('v0', 'v1'), '等主持人同意', '等主持人同意', edit('v1', 'v2'), edit('v2', 'v3')],
+  });
+  await r.pair.start({ goal: '升到 v9', driver: '甲', navigator: '乙' });
+  await r.pair.run();
+  assert.deepEqual(r.pair.view().plan, ['第一版', '第二版']);
+  r.pair.agree(['a.js']);
+  await r.pair.run();
+  assert.match(r.pair.view().paused, /沒有改檔/);
+  const { steps, step, plan } = r.pair.view();
+  assert.deepEqual([steps.map((s) => s.name), step.n, step.name, plan], [['第一版'], 2, '第二版', ['說明']]);
+  r.pair.continue();
+  await untilIdle(r.meeting);
+  assert.deepEqual(r.pair.view().steps.map((s) => s.name), ['第一版', '第二版', '說明']);
+  assert.deepEqual(r.pair.view().plan, []);
+  assert.equal(r.pair.view().phase, 'finished');
+});
+
+test('原文對不上就請 Driver 重寫沒改成的，連續 3 次才停', async (t) => {
+  const r = room(t, { n: [SCOPE, next('改')], d: [edit('錯1', 'x'), edit('錯2', 'x'), edit('錯3', 'x')] });
+  await begin(r);
+  assert.match(r.drv.calls[1].prompt, /沒有改成[\s\S]*找不到這段原文/);
+  assert.equal(r.drv.calls.length, 3);
+  assert.match(r.pair.view().paused, /連續 3 次沒有改成/);
+});
+
+test('沒有回答就提醒再問一次，還是沒有才停', async (t) => {
+  const silent = () => Object.assign(new Error('沒有回答'), { noAnswer: true, sessionId: 'd-old' });
+  const r = room(t, { n: [SCOPE, next('改'), '【全部做完】'], d: [silent(), edit('v0', 'v1')] });
+  await begin(r);
+  assert.equal(r.drv.calls[1].resumeId, 'd-old');
+  assert.match(r.drv.calls[1].prompt, /^你剛才沒有回答/);
+  assert.equal(r.read(), 'v1\n');
+  const bad = room(t, { n: [SCOPE, next('改')], d: [silent(), silent()] });
+  await begin(bad);
+  assert.match(bad.pair.view().paused, /沒有成功/);
+});
+
+test('要主持人決定的上決議桌，定案後自己接著做', async (t) => {
+  const r = room(t, { n: [SCOPE, '【待決】要不要留舊版？\n【主張】留', next('改'), '【全部做完】'], d: [edit('v0', 'v1')] });
+  await begin(r);
+  assert.match(r.pair.view().paused, /決議桌/);
+  assert.throws(() => r.pair.continue(), /先到決議桌/);
+  r.meeting.deskAction({ act: 'decide', id: 'D1', text: '不留' });
+  await untilIdle(r.meeting);
+  assert.match(r.nav.calls[2].prompt, /主持人決定 D1「要不要留舊版？」：不留/);
+  assert.equal(r.pair.view().phase, 'finished');
+});
+
+test('還原會回到那一步之前，已經通過的上一步也能還原', async (t) => {
+  const r = room(t, { n: [SCOPE, next('一'), `【過】\n${next('二')}`, '看不懂', '還是看不懂'], d: [edit('v0', 'v1'), edit('v1', 'v2'), edit('v0', 'v5')] });
+  await begin(r);
+  assert.match(r.pair.view().paused, /看不出結論/);
+  r.pair.undo();
+  assert.equal(r.read(), 'v1\n');
+  assert.equal(r.pair.view().undo, 1);
+  r.pair.undo();
+  assert.equal(r.read(), 'v0\n');
+  assert.equal(r.pair.view().step.n, 1);
+  assert.equal(r.pair.view().undo, 0);
+  assert.throws(() => r.pair.undo(), /沒有可以還原/);
+});
+
+test('跳過留著改動往下走；Pair 中不能結束會議、移出、換對話', async (t) => {
+  const r = room(t, { n: [SCOPE, next('一'), '？', '？', '【全部做完】'], d: [edit('v0', 'v1')] });
+  await begin(r);
+  await assert.rejects(r.meeting.end(), /還在 Pair/);
+  assert.throws(() => r.meeting.removeParticipant(r.meeting.participants[0].id), /正在 Pair/);
+  r.pair.skip();
+  await untilIdle(r.meeting);
+  assert.equal(r.read(), 'v1\n');
+  assert.equal(r.pair.view().steps[0].result, 'skip');
+  assert.equal(r.pair.view().phase, 'finished');
+});
+
+test('強制關閉後接回同一步：範圍還在，Driver 拿得到做到一半的改動，也還原得了', async (t) => {
+  const r = room(t, { n: [SCOPE, next('改')], d: [`${edit('v0', 'v1')}\n${edit('錯', 'x')}`, new Error('當掉')] });
+  await begin(r);
+  const again = room(t, { d: [edit('v1', 'v2')], n: ['【全部做完】'] });
+  fs.cpSync(path.join(r.root, 'pair'), path.join(again.root, 'pair'), { recursive: true });
+  const { meeting, pair } = again;
+  const draft = JSON.parse(JSON.stringify(r.meeting.toDraft()));
+  meeting.restoreDraft(draft);
+  assert.match(pair.view().paused, /重新打開/);
+  assert.equal(pair.view().step.n, 1);
+  assert.deepEqual(meeting.permissions.code.scope, ['a.js']);
+  pair.continue();
+  await untilIdle(meeting);
+  assert.match(again.drv.calls[0].prompt, /到目前為止改了這幾行[\s\S]*\+v1/);
+  assert.equal(r.read(), 'v2\n');
+  assert.equal(pair.view().phase, 'finished');
+  pair.undo();
+  assert.equal(r.read(), 'v0\n');
+});
+
+test('主持人自己改檔：改好才審查，問 Navigator 也會回答', async (t) => {
+  const r = room(t, { n: [SCOPE, next('改'), '在 a.js', '【過】\n【全部做完】'] });
+  await begin(r, { driver: '' });
+  assert.equal(r.pair.view().phase, 'host');
+  await assert.rejects(r.pair.handOver(), /還沒有看到/);
+  await r.meeting.send({ ...ASK, text: '改哪裡？' });
+  await untilIdle(r.meeting);
+  assert.equal(r.pair.view().phase, 'host');
+  fs.writeFileSync(path.join(r.dir, 'a.js'), '我改的\n');
+  await r.pair.handOver();
+  await untilIdle(r.meeting);
+  assert.match(r.nav.calls[3].prompt, /\+我改的/);
+  assert.equal(r.pair.view().phase, 'finished');
+  assert.equal(r.pair.view().undo, 0);
+});
+
+test('用量到了就停，不同資料夾或沒有 git 不能開始', async (t) => {
+  const r = room(t, { n: [SCOPE, next('改')] });
+  r.meeting.runner.setLimits({ roundTokens: 1 });
+  await begin(r);
+  assert.match(r.pair.view().paused, /用量上限.*再給一份/);
+  assert.equal(r.meeting.messages.at(-1).overLimit, true);
+  const other = room(t, {});
+  other.meeting.addParticipant({ dir: other.makeDir('x'), name: '丙', engine: 'n' });
+  await assert.rejects(other.pair.start({ goal: 'g', driver: '丙', navigator: '甲' }), /同一個專案資料夾/);
+  await assert.rejects(other.pair.start({ goal: 'g', navigator: '丙' }), /要有 git/);
+  assert.equal(other.pair.active, false);
+});
+
+test('讀結論：標記要在行首，過和要改同時出現當成要改', () => {
+  assert.equal(readNavigator('還不能寫【過】').verdict, '');
+  assert.equal(readNavigator('**【過】**\n**【下一步】** 改 a\n第二行\n**【做完的樣子】** 好').next, '改 a\n第二行');
+  assert.equal(readNavigator('【過】\n【意見 O1 @甲】少了').verdict, 'reject');
+  assert.deepEqual(readNavigator('【要改】\n少了一行').reasons, ['少了一行']);
+});

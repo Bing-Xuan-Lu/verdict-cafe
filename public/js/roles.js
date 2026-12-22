@@ -51,14 +51,21 @@ async function saveUsual(participantId) {
 }
 
 /**
- * 角色旁邊標出開過幾場，滑鼠移上去看各家 AI 擔任這個角色的成績
+ * 名單上只列名稱，一眼看得完；說明放在同一行，指到哪個才顯示哪個
  * @param {object} role
  */
 function roleButtonHtml(role) {
-  const count = role.records.reduce((n, x) => n + x.matches, 0);
-  const steps = role.steps?.length ? [`做事步驟：\n${role.steps.map((s, i) => `${i + 1}. ${s}`).join('\n')}`] : [];
-  const title = [role.role, ...steps, ...role.records.map((x) => `${engineLabel(x.engine)}：${x.matches} 場，平均 ${x.avgScore} 分`)].join('\n');
-  return `<button type="button" data-role="${esc(role.name)}" title="${esc(title)}"><b>${esc(role.name)}${count ? `（${count} 場）` : ''}</b><span>${esc(role.tip || '')}${steps.length ? `（有 ${role.steps.length} 個做事步驟）` : ''}</span>${role.usual ? `<span class="role-usual">${esc(usualText(role))}</span>` : ''}</button>`;
+  return `<button type="button" data-role="${esc(role.name)}" aria-label="${esc(`${role.name}：${role.tip || ''}`)}">${esc(role.name)}</button>`;
+}
+
+/**
+ * @param {object} [role] 沒指到角色時講怎麼選
+ */
+function showRoleHint(role) {
+  const count = role?.records.reduce((n, x) => n + x.matches, 0);
+  $('roleHint').innerHTML = role
+    ? `<b>${esc(role.name)}</b>${esc([role.tip, usualText(role), count ? `開過 ${count} 場` : ''].filter(Boolean).join('｜'))}`
+    : editingRoster ? '點一個角色來修改' : '點一下就選，可以選好幾位。滑到名稱上會說明他負責什麼。';
 }
 
 function renderRoster() {
@@ -70,6 +77,7 @@ function renderRoster() {
     + (editingRoster ? '<button type="button" class="roster-add" data-new="scene">＋ 新增按鈕</button>' : ''));
   setHtml($('rolePick'), roster.groups.map((g) => `<div role="group" aria-label="${esc(g.group)}"><span>${esc(g.group)}</span><div>${g.roles.map(roleButtonHtml).join('')}</div></div>`).join('')
     + (editingRoster ? '<button type="button" class="roster-add" data-new="role">＋ 新增角色</button>' : ''));
+  showRoleHint();
   refreshJoin();
 }
 
@@ -187,6 +195,10 @@ $('roleField').addEventListener('click', (e) => {
   if (added) (added === 'role' ? openRoleDlg : openSceneDlg)('');
   else if (role) editingRoster ? openRoleDlg(role) : toggleRole(findRole(role));
   else if (scene) editingRoster ? openSceneDlg(scene) : pickScene(roster.scenes.find((s) => s.name === scene));
+});
+for (const type of ['pointerover', 'focusin']) $('rolePick').addEventListener(type, (e) => {
+  const name = e.target.closest('[data-role]')?.dataset.role;
+  if (name) showRoleHint(findRole(name));
 });
 $('rosterEdit').addEventListener('click', () => setRosterEditing(!editingRoster));
 $('roleForm').addEventListener('submit', (e) => {

@@ -1,5 +1,5 @@
 :root {
-  --glow: #ffb938; --room: #14201f; --booth: #1e2e2d; --booth-line: #3a514f; --room-text: #e9f1ef; --room-sub: #b4c6c3;
+  --glow: #ffb938; --frame: #5aa9ff; --room: #14201f; --booth: #1e2e2d; --booth-line: #3a514f; --room-text: #e9f1ef; --room-sub: #b4c6c3;
   --ink: #17262b; --sub: #475569; --line: #cbd6d9; --field: #8ea1a6; --floor: #e9eff0; --paper: #fff; --code: #eef2f3;
   --act: #0f5f63; --act-dark: #0a484b; --act-soft: #dfeeee;
   --seal: #b0201a; --seal-dark: #8c1712; --warn: #9a3412; --alarm: #ffb0a4;
@@ -40,8 +40,9 @@ input[type=checkbox] { width: 1.15rem; height: 1.15rem; padding: 0; flex: none; 
 .side button.primary:hover:not(:disabled) { box-shadow: 0 0 18px -4px var(--glow); }
 .side input[type=checkbox] { width: 1.15rem; accent-color: var(--glow); }
 
-.sign { border: 2px solid var(--glow); border-radius: var(--r-m); padding: .5rem .8rem .7rem; box-shadow: 0 0 18px -4px var(--glow), inset 0 0 14px -6px var(--glow); transition: box-shadow .3s, border-color .3s; }
-.side .sign input { background: none; border: 0; padding: 0; font-size: 1.75rem; font-weight: 900; color: var(--glow); text-align: center; text-shadow: 0 0 12px var(--glow); }
+/* 磚牆上掛一塊霓虹燈：外框一種顏色的燈管，店名另一種 */
+.sign { --mortar: #0c1413; border: 3px solid color-mix(in srgb, var(--frame) 72%, #fff); border-radius: var(--r-m); padding: .7rem .8rem .8rem; background: linear-gradient(var(--mortar) 2px, transparent 2px) 0 0 / 100% 14px, linear-gradient(90deg, var(--mortar) 2px, transparent 2px) 0 0 / 34px 28px, linear-gradient(90deg, var(--mortar) 2px, transparent 2px) 17px 14px / 34px 28px, #1d2a2d; box-shadow: 0 0 5px var(--frame), 0 0 20px -2px var(--frame), inset 0 0 5px var(--frame), inset 0 0 24px -6px var(--frame); transition: box-shadow .3s, border-color .3s; }
+.side .sign input { background: none; border: 0; padding: 0; font-size: 1.875rem; font-weight: 700; letter-spacing: .06em; color: color-mix(in srgb, var(--glow) 30%, #fff); text-align: center; -webkit-text-stroke: .6px var(--glow); text-shadow: 0 0 3px var(--glow), 0 0 9px var(--glow), 0 0 22px var(--glow), 0 0 38px var(--glow); }
 .lights { display: flex; justify-content: center; gap: .7rem; }
 .side .lights button { width: 1.6rem; height: 1.6rem; padding: 0; border-radius: 50%; background: var(--c); border: 3px solid var(--room); }
 .side .lights button[aria-pressed=true] { outline: 2px solid var(--room-text); }
@@ -58,7 +59,7 @@ input[type=checkbox] { width: 1.15rem; height: 1.15rem; padding: 0; flex: none; 
 .person.busy .seat-no { color: var(--glow); }
 .person .info { min-width: 0; }
 .person .name { font-weight: 700; overflow-wrap: anywhere; }
-.person .state { color: var(--room-sub); font-size: 1rem; }
+.person .state { color: var(--room-sub); font-size: 1rem; overflow-wrap: anywhere; }
 .person.busy .state { color: var(--glow); font-weight: 700; }
 .person.muted { border-style: dashed; }
 .person .meter { grid-column: 1 / -1; margin-top: .7rem; color: var(--room-sub); font-size: .9375rem; font-variant-numeric: tabular-nums; }
@@ -125,15 +126,16 @@ input[type=checkbox] { width: 1.15rem; height: 1.15rem; padding: 0; flex: none; 
 .join-dlg .field-head { min-height: 1.75rem; }
 .join-dlg textarea { resize: vertical; }
 .join-dlg .tip-btn { color: var(--act); }
-.role-pick { display: flex; flex-direction: column; gap: 1.1rem; margin: .7rem 0 .4rem; }
-.role-pick > div > span { display: block; margin-bottom: .4rem; color: var(--sub); }
-.role-pick > div > div { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: .5rem; }
-.role-pick button { display: flex; flex-direction: column; justify-content: flex-start; align-items: flex-start; padding: .45rem .8rem; border-radius: var(--r-s); text-align: left; }
-.role-pick button b, .role-pick button span { display: block; }
-.role-pick button .role-usual { color: var(--act); }
-.role-pick button span { font-size: .9375rem; color: var(--sub); line-height: 1.5; }
-.role-pick button[aria-pressed=true] { background: var(--act-soft); border-color: var(--act); box-shadow: inset 0 0 0 1px var(--act); }
-.role-pick button[aria-pressed=true] b::before { content: '✓ '; color: var(--act); }
+.role-hint { margin: .6rem 0 0; padding: .5rem .9rem; min-height: 2.8rem; border-radius: var(--r-s); background: var(--floor); color: var(--sub); }
+.role-hint b { margin-right: .7rem; color: var(--ink); }
+.role-pick { display: flex; flex-direction: column; gap: .6rem; margin: .8rem 0 .2rem; }
+.role-pick > div { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); align-items: baseline; }
+.role-pick > div > span { color: var(--sub); }
+.role-pick > div > div { display: flex; flex-wrap: wrap; gap: .5rem; }
+.role-pick [data-role] { padding: .35rem .85rem; }
+.role-pick [aria-pressed=true] { background: var(--act); border-color: var(--act); color: #fff; font-weight: 700; }
+/* 選好的名單排在下面，一邊點角色時按鈕才不會往下跳 */
+#roleField:has(#roleAll[open]) > :is(#rolePicked, #roleText, .roster-bar) { order: 1; }
 .scene-pick { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .6rem; }
 .scene-pick button { padding: .6rem .5rem; }
 .scene-pick button[aria-pressed=true] { background: var(--act); border-color: var(--act); color: #fff; font-weight: 700; }
@@ -317,7 +319,7 @@ body[data-stage=ready] #textInput { border-color: var(--act); box-shadow: var(--
 .control .tip-btn { flex: none; }
 .control select { min-width: 0; }
 .control input[type=number] { width: 4.4rem; }
-.control input.tokens { width: 5.4rem; }
+.control[hidden] { display: none; }
 .check { display: inline-flex; align-items: center; gap: .5rem; }
 .more-btn { border-style: dashed; }
 .more-btn::after { content: "▾"; margin-left: .4rem; }
@@ -325,10 +327,6 @@ body[data-stage=ready] #textInput { border-color: var(--act); box-shadow: var(--
 #sendMoreState { color: var(--warn); font-weight: 700; }
 .send-more { padding: .7rem .9rem; background: var(--floor); border-radius: var(--r-m); }
 .send-more[hidden] { display: none; }
-.send-group { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem 1rem; width: 100%; }
-.send-group > b { flex: none; width: 6rem; }
-.limit-note { color: var(--sub); }
-.controls .status { flex: 1; text-align: right; color: var(--act); }
 .send-acts { display: inline-flex; gap: .5rem; margin-left: auto; }
 
 .mermaid-box { overflow-x: auto; }
@@ -427,6 +425,7 @@ button.danger:hover:not(:disabled) { background: var(--seal); border-color: var(
   .control { width: 100%; }
   .join-row { grid-template-columns: minmax(0, 1fr); }
   .scene-pick { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .role-pick > div { grid-template-columns: minmax(0, 1fr); gap: .3rem; }
   .role-picked li { flex-wrap: wrap; }
   .role-picked li span { order: 1; flex-basis: 100%; }
   .role-picked li b { flex: 1; }

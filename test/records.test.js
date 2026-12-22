@@ -177,3 +177,15 @@ test('直接結束：不叫 AI，同一個專案只寫一份決議檔，戰績�
   assert.match(doc, /單場評分（DPR） @甲：.*\n- 單場評分（DPR） @乙：這場沒有發言/);
   assert.doesNotMatch(doc, /未決事項有負責人|待辦完成率/);
 });
+
+test('Pair 改檔紀錄：還原重做只算最後一次，模型換版後從新版重新算', (t) => {
+  const records = new Records({ dir: tempDir(t) });
+  const step = { pair: 'x', engine: 'claude', asked: 'sonnet', model: 'sonnet-1', rejects: 0, tokens: 100 };
+  assert.deepEqual(records.pairStats(), []);
+  records.savePairStep({ ...step, n: 1, at: 1, rejects: 3 });
+  records.savePairStep({ ...step, n: 1, at: 2 });
+  records.savePairStep({ ...step, n: 2, at: 3, rejects: 1 });
+  assert.deepEqual(records.pairStats(), [{ engine: 'claude', asked: 'sonnet', model: 'sonnet-1', steps: 2, rejects: 1, tokens: 200 }]);
+  records.savePairStep({ ...step, pair: 'y', n: 1, at: 4, model: 'sonnet-2' });
+  assert.deepEqual(records.pairStats(), [{ engine: 'claude', asked: 'sonnet', model: 'sonnet-2', steps: 1, rejects: 0, tokens: 100 }]);
+});
