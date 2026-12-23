@@ -284,3 +284,19 @@ test('讀結論：標記要在行首，過和要改同時出現當成要改', ()
   assert.equal(readNavigator('【過】\n【意見 O1 @甲】少了').verdict, 'reject');
   assert.deepEqual(readNavigator('【要改】\n少了一行').reasons, ['少了一行']);
 });
+
+test('同意範圍時一行寫好幾個檔，改到後面那幾個不會再問', async (t) => {
+  const r = room(t, {
+    n: ['【會改】`a.js`、`b.js`｜一起改\n【會改】a.js new.js｜重複的不列兩次', next('改 b'), '【全部做完】好了'],
+    d: [edit('b0', 'b1', 'b.js')],
+  });
+  await r.pair.start({ goal: '升到 v9', driver: '甲', navigator: '乙' });
+  await r.pair.run();
+  assert.deepEqual(r.pair.view().proposal.map((x) => x.path), ['a.js', 'b.js', 'new.js']);
+  r.pair.agree(['a.js、b.js']);
+  await r.pair.run();
+  assert.deepEqual(r.pair.view().scope, ['a.js', 'b.js']);
+  assert.deepEqual(r.meeting.snapshot().pending, []);
+  assert.equal(r.read('b.js'), 'b1\n');
+  assert.equal(r.pair.view().phase, 'finished');
+});

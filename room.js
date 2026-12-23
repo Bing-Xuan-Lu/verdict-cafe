@@ -16,7 +16,7 @@ const USAGE = `用法：node room.js <指令> [--port 號碼]（不給號碼就�
   start [--open]        沒開就在背景啟動，已經開著就沿用；--open 順便打開網頁
   start --new [--open]  另外再開一間，自動挑沒人用的號碼；最多同時 ${MAX_ROOMS} 間
   status                列出開著的會議室；加 --port 只看那一間
-  wait [--since N]      等這一輪講完或有權限申請，印出第 N 則之後的新訊息（JSON）
+  wait [--since N] [--grace 秒]  等這一輪講完或有權限申請，印出第 N 則之後的新訊息（JSON）；有給 --grace 就先留這麼多秒讓使用者在網頁上按，網頁會倒數，時間到還沒按才印出
   watch [--warn 分] [--stop 分]  監看這一輪：換人報耗時、超過 --warn 分（預設 6）警告一次、有給 --stop 就到時自動中斷；與會者上次發言的上下文超過模型視窗 6 成時警告一次；發言中換動作（讀檔、搜尋、執行指令、寫回答）時印一行；整輪結束或主持人發下一輪就退出
   stop [--force]        關閉會議室；裡面還有會議時要加 --force
   stop --all [--force]  關閉全部會議室
@@ -142,6 +142,18 @@ function readApiBody() {
   return text ? JSON.parse(text) : {};
 }
 
+/**
+ * 有申請在等的時候，輪到主持的 AI 處理了沒；還沒輪到就過一秒再回答。開著的會議室是還不會倒數的舊版時，直接算輪到
+ * @param {number} grace 先留幾秒讓使用者自己按，0 是不留
+ */
+async function isHostTurn(grace) {
+  if (!grace) return true;
+  const watch = await call('/api/permission/watch', { seconds: grace }).catch(() => null);
+  if (!watch || (watch.until && Date.now() >= watch.until)) return true;
+  await new Promise((resolve) => setTimeout(resolve, 1000));
+  return false;
+}
+
 const commands = {
   async api() {
     const [method = '', route = ''] = args;
@@ -183,9 +195,14 @@ const commands = {
   },
   async wait() {
     const since = Number(option('--since')) || 0;
-    let r;
-    do r = await call(`/api/wait?since=${since}&timeout=240`); while (r.running && !r.pending.length);
-    console.log(JSON.stringify(r, null, 1));
+    const grace = Number(option('--grace')) || 0;
+    for (;;) {
+      const r = await call(`/api/wait?since=${since}&timeout=240`);
+      if (r.pending.length ? await isHostTurn(grace) : !r.running) {
+        console.log(JSON.stringify(r, null, 1));
+        return;
+      }
+    }
   },
   async watch() {
     const warn = Number(option('--warn')) || 6;

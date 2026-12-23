@@ -22,6 +22,36 @@ const CHANGE_ASKS = {
   delete: { title: '刪掉這個檔案', verb: '刪除', note: '刪檔每次都會問你。刪了之後還能用「還原」救回來，Pair 結束就不行了。' },
 };
 
+const HOST_WILL = {
+  read: '專案裡的資料夾它可以放行，其他的會在對話裡問你。',
+  write: '要寫進專案的，它會先拒絕，請 AI 改寫到會議室的資料夾；你講過要寫進專案才放行。',
+  change: '它不會自己放行，會在對話裡問你。',
+};
+
+/**
+ * 這個申請由誰處理、還剩多久、時間到會怎樣
+ * @param {object} r
+ * @returns {{left: number, text: string}} left 是剩下的毫秒數，0 代表沒有在倒數
+ */
+function permHandler(r) {
+  if (r.askUser) return { left: 0, text: '這個要你決定，主持的 AI 不會代按。在這裡按，或在對話裡回答都可以。沒有時限，沒決定之前會停在這裡。' };
+  if (!r.hostAt) return { left: 0, text: '等你按。沒有時限，不會自動放行，沒按之前會停在這裡。' };
+  const left = Math.max(0, r.hostAt - Date.now());
+  const will = HOST_WILL[r.kind] || HOST_WILL.change;
+  if (left) return { left, text: `你可以現在按。時間到還沒按，換主持的 AI 來處理：${will}` };
+  return { left, text: `時間到，換主持的 AI 處理：${will}你還是可以直接按。` };
+}
+
+/** 更新權限框上的倒數，每秒一次 */
+function renderPermHandler() {
+  const r = state.pending?.[0];
+  if (!r) return;
+  const { left, text } = permHandler(r);
+  $('permClock').hidden = !left;
+  $('permClock').textContent = left ? fmtClock(left + 999) : '';
+  if ($('permWho').textContent !== text) $('permWho').textContent = text;
+}
+
 /**
  * 有 AI 申請讀寫時跳出權限框，一次處理一個
  */
@@ -35,6 +65,7 @@ function renderPermission() {
     dlg.dataset.id = '';
     return;
   }
+  renderPermHandler();
   if (dlg.open && dlg.dataset.id === r.id) return;
   dlg.dataset.id = r.id;
   const isWrite = r.kind === 'write';

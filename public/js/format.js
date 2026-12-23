@@ -6,6 +6,14 @@ function timeOf(ms) {
 }
 
 /**
+ * 幾分幾秒，例如 1:05
+ * @param {number} ms
+ */
+function fmtClock(ms) {
+  return `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
+}
+
+/**
  * @param {number} n
  */
 function fmtTokens(n) {

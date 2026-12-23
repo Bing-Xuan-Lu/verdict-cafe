@@ -4,8 +4,8 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
-const { parseChanges, projectFile, changedContent } = require('../lib/infra/code-edits');
-const { StepDiff } = require('../lib/infra/step-diff');
+const { parseChanges, projectFile, splitPaths, changedContent } = require('../lib/infra/code-edits');
+const { StepDiff, gitReason } = require('../lib/infra/step-diff');
 const { Permissions } = require('../lib/meeting/permissions');
 
 /**
@@ -134,8 +134,79 @@ test('這一步之後又被別人改過，就不還原', (t) => {
   assert.equal(read('a.js'), '主持人自己改的\n');
 });
 
+const blockedAt = (file) => new Error(`git 執行失敗：error: unable to write file D:\\x\\objects/${file}: Permission denied\nfatal: git-write-tree: error building trees`);
+
+/**
+ * 讓 git 前幾次照指定的錯誤失敗，之後照常執行
+ */
+function failing(t, errors) {
+  const { dir, root } = project(t, { 'a.js': '1\n' });
+  const waits = [];
+  const steps = new StepDiff({ dir, id: 'p2', root: path.join(root, 'pair'), wait: async (ms) => { waits.push(ms); } });
+  const run = steps.runGit.bind(steps);
+  let writes = 0;
+  steps.runGit = (args, env) => {
+    if (args[0] !== 'write-tree') return run(args, env);
+    writes += 1;
+    const e = errors(writes);
+    return e ? Promise.reject(e) : run(args, env);
+  };
+  return { steps, waits, writes: () => writes };
+}
+
+test('存檔暫時被擋住會自己再試，成功就接著做', async (t) => {
+  const { steps, waits, writes } = failing(t, (n) => (n <= 3 ? blockedAt(`7f/${n}`) : null));
+  assert.match(await steps.snap(), /^[0-9a-f]{40}$/);
+  assert.equal(writes(), 4);
+  assert.deepEqual(waits, [250, 500, 750]);
+});
+
+test('存檔一直被擋住才停，用白話寫原因；卡在同一個檔就提早停', async (t) => {
+  const same = failing(t, () => blockedAt('7f/49'));
+  await assert.rejects(same.steps.snap(), (e) => e.writeBlocked && /存檔被擋住，自動試了 10 次/.test(e.message) && /7f\/49/.test(e.message));
+  assert.equal(same.writes(), 10);
+  const moving = failing(t, (n) => blockedAt(`7f/${n}`));
+  await assert.rejects(moving.steps.snap(), /自動試了 30 次/);
+});
+
+test('警告再多行也看得到真正的錯誤', () => {
+  const warnings = Array.from({ length: 50 }, (_, i) => `warning: in the working copy of 'f${i}.php', LF will be replaced by CRLF the next time Git touches it`).join('\n');
+  assert.equal(gitReason(`${warnings}\nerror: unable to write file objects/7f/49: Permission denied\n`, 'x'), 'error: unable to write file objects/7f/49: Permission denied');
+  assert.equal(gitReason(warnings, 'Command failed'), 'Command failed');
+});
+
+test('不是存檔被擋住的錯誤不重試', async (t) => {
+  const { steps, waits, writes } = failing(t, () => new Error('git 執行失敗：fatal: not a git repository'));
+  await assert.rejects(steps.snap(), /not a git repository/);
+  assert.equal(writes(), 1);
+  assert.deepEqual(waits, []);
+});
+
 test('沒有 git 的專案不能 Pair', async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'meet-nogit-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   await assert.rejects(new StepDiff({ dir, id: 'x', root: path.join(dir, 'pair') }).assertReady(), /要有 git/);
+});
+
+test('一行寫好幾個檔會拆開，省略的資料夾照前一個補上', (t) => {
+  const { dir } = project(t, { 'admin/dict/list.php': '1', 'admin/menu.php': '1', 'readme.md': '1', 'docs/a b.md': '1', 'docs/x、y.md': '1', 'cronjobs/run': '1' });
+  const paths = (line) => splitPaths(line, dir).map((x) => projectFile(x, dir));
+  assert.deepEqual(paths('admin/dict/list.php、_modal.php、add_.php'), ['admin/dict/list.php', 'admin/dict/_modal.php', 'admin/dict/add_.php']);
+  assert.deepEqual(paths('admin/menu.php, readme.md；cronjobs'), ['admin/menu.php', 'readme.md', 'cronjobs']);
+  assert.deepEqual(paths('a.js b.js　c.js'), ['a.js', 'b.js', 'c.js']);
+  assert.deepEqual(paths('admin/、x.php'), ['admin', 'admin/x.php']);
+  assert.deepEqual(paths('`new.js`、`src/other.js`'), ['new.js', 'src/other.js']);
+  assert.deepEqual(paths('.'), ['']);
+});
+
+test('檔名本身有空白或頓號不會被拆壞，看不出來就請主持人分行', (t) => {
+  const { dir } = project(t, { 'docs/a b.md': '1', 'docs/x、y.md': '1', 'src/index.js': '1', 'admin/config.php': '1', 'config.php': '1' });
+  const paths = (line) => splitPaths(line, dir).map((x) => projectFile(x, dir));
+  assert.deepEqual(paths('docs/a b.md'), ['docs/a b.md']);
+  assert.deepEqual(paths('docs/x、y.md'), ['docs/x、y.md']);
+  assert.deepEqual(paths('docs/會議 記錄.md'), ['docs/會議 記錄.md']);
+  assert.deepEqual(paths('"docs/new 1.md"、src/index.js'), ['docs/new 1.md', 'src/index.js']);
+  assert.throws(() => paths('docs 2/x.md'), /看不出/);
+  assert.throws(() => paths('admin/a.php、config.php'), /有兩個/);
+  assert.throws(() => paths('src/index.js、.env'), /密碼或金鑰/);
 });

@@ -72,3 +72,18 @@ test('主持人貼路徑就開放，收回後就讀不到', async (t) => {
   await meeting.send({ ...ASK, text: '再來' });
   assert.deepEqual(ai.calls.map((c) => c.addDirs), [[extra], []]);
 });
+
+test('主持的 AI 登記幾秒後處理：重複登記不重算，留給使用者決定的不再倒數', async (t) => {
+  const { meeting, shop, pending } = await sayOnce(t, ({ shop }) =>
+    `<<<WRITE ${path.join(shop, 'a.md')}>>>\n一\n<<<END>>>\n<<<WRITE ${path.join(shop, 'b.md')}>>>\n二\n<<<END>>>`);
+  assert.deepEqual(pending().map((r) => r.hostAt), [0, 0]);
+  const until = meeting.expectHost(40);
+  assert.ok(until > Date.now() + 39000 && until <= Date.now() + 40000);
+  assert.equal(meeting.expectHost(90), until);
+  assert.deepEqual(pending().map((r) => r.hostAt), [until, until]);
+  meeting.leaveToUser(pending()[0].id);
+  assert.deepEqual(pending().map((r) => r.askUser), [true, false]);
+  meeting.decide(pending()[1].id, 'deny');
+  assert.equal(meeting.expectHost(40), null);
+  assert.equal(fs.existsSync(path.join(shop, 'a.md')), false);
+});

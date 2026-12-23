@@ -19,9 +19,8 @@ function meetingStatus() {
   if (offline) return ['offline', '跟會議室斷線了，可能已經被關掉；雙擊 start.bat 可以重新打開'];
   if (pending.length) return ['paused', `等你同意：@${pending[0].name} 想${CHANGE_ASKS[pending[0].kind]?.verb || (pending[0].kind === 'read' ? '讀取' : '寫入')} ${pending[0].path}`];
   if (state.running) {
-    const clock = (ms) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
     const verb = (p) => (/整理決議中/.test(state.status) ? '正在寫決議' : p.activity ? `正在${p.activity}` : '正在想');
-    const thinking = participants.filter((p) => since[p.id]).map((p) => `@${p.name}（${clock(Date.now() - since[p.id])}）${verb(p)}`).join('、');
+    const thinking = participants.filter((p) => since[p.id]).map((p) => `@${p.name}（${fmtClock(Date.now() - since[p.id])}）${verb(p)}`).join('、');
     const queued = participants.filter((p) => p.queued).map((p) => `@${p.name}`).join('、');
     const doing = [thinking, queued && `${queued} 在排隊`].filter(Boolean).join('，');
     return ['running', `${state.pair ? pairStepName(state.pair) : `第 ${rounds} 輪`}，${doing || '正在換下一位'}`];

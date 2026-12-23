@@ -1,4 +1,4 @@
-const statusTimer = setInterval(() => { renderMeetingStatus(); tickSeats(); }, 1000);
+const statusTimer = setInterval(() => { renderMeetingStatus(); tickSeats(); renderPermHandler(); }, 1000);
 restoreControls();
 connect();
 loadRoster().catch(showError);

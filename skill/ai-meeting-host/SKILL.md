@@ -92,6 +92,7 @@ node {MEET_ROOM}/room.js api POST send --file body.json
 | `POST /api/pair` | `{act, …}` | Pair 寫程式：`start` 帶 `goal`、`driver`、`navigator`（填與會者名稱；`swap: true` 每 3 步互換）；`agree` 帶 `scope`（同意可以改的檔案或資料夾，陣列）；`continue`、`skip`、`undo`、`finish` 不用帶別的。可另外帶 `roundTokens`／`meetingTokens`。進度看 `GET /api/summary` 的 `pair`。用法見〈Pair 寫程式〉 |
 | `GET /api/wait?since=N` | — | 等這一輪講完或有權限申請，只回第 N 則之後的新訊息；`room.js wait` 用的就是它 |
 | `POST /api/permission` | `{id, decision}` | 回應權限申請：`session`／`once`／`deny` |
+| `POST /api/permission/ask` | `{id}` | 這個申請要使用者自己決定：網頁視窗改寫成「這個要你決定」，不再倒數 |
 | `POST /api/stop` | `{}` | 中斷這一輪 |
 | `POST /api/end` | `{cleanup: true, byAi?}` | 結案。不帶 `byAi`：會議室照決議桌直接寫決議檔，一個專案一份，不花額度；`byAi: true`：請每位與會者各整理一份決議與待辦，會花額度。都集中寫在會議室的 `data/meetings/<專案資料夾名>/`（不寫進任何專案） |
 | `POST /api/clear` | `{}` | 清空發言、保留與會者（要先問使用者） |
@@ -170,8 +171,9 @@ POST /api/participants   每位一次，都要帶 roleName；角色有 usual 又
 發問前記下目前訊息則數 N，發問後執行（它會一直等到講完，Claude Code 用 `run_in_background` 跑，講完會自動通知，等的期間不花 token）：
 
 ```
-node {MEET_ROOM}/room.js wait --since N
+node {MEET_ROOM}/room.js wait --since N --grace 40
 → 只印出第 N 則之後的新訊息；回傳的 total 就是下一輪的 N
+→ --grace 40：AI 跳出權限申請時，先留 40 秒讓使用者在網頁上按，網頁會倒數並寫明時間到換你處理；他按了就繼續等，沒按才叫醒你
 ```
 
 不要反覆打 `/api/state`，它每次都回整場對話。
@@ -207,7 +209,7 @@ node {MEET_ROOM}/room.js watch --port <這場的號碼> --warn 6 [--stop <分鐘
 
 收到超時警告：用 `/api/summary` 看他在做什麼（不要打 `/api/state`），一句話告訴使用者誰講了多久、在做什麼，問要不要中斷；使用者先前講過停損線就照做，不用再問。
 
-- `pending` 有東西：把誰要讀或寫哪個路徑告訴使用者，照他的回答打 `/api/permission`。只讀專案內資料夾、不寫檔的申請，可以直接給 `once`。申請寫進專案資料夾（含專案 `docs`）一律先 `deny`，請那位改寫到會議室的 `data/meetings/`；使用者明講要寫進專案才放行。
+- `pending` 有東西：不要自己另外設等待秒數，使用者在網頁上看不到；一律用 `wait --grace`。叫醒你之後，要問使用者的先打 `/api/permission/ask`，再把誰要讀或寫哪個路徑告訴他，照他的回答打 `/api/permission`；他也可能直接在網頁上按，所以問完再跑一次 `wait --since N --grace 40` 等。只讀專案內資料夾、不寫檔的申請，可以直接給 `once`。申請寫進專案資料夾（含專案 `docs`）一律先 `deny`，請那位改寫到會議室的 `data/meetings/`；使用者明講要寫進專案才放行。
 - 狀態寫「排隊中」是正常的：全部會議室合計最多 5 個 AI 同時講話，前面講完會自動接上，不要重送。
 - 使用者要中斷：打 `/api/stop`。會議室本身每次發言最多等 10 分鐘。
 
@@ -276,12 +278,12 @@ node {MEET_ROOM}/room.js watch --port <這場的號碼> --warn 6 [--stop <分鐘
 一位 AI 改檔（Driver），另一位說下一步並檢查（Navigator），一次一小步。使用者沒講要用 Pair，就不要自己開，也不要拿它取代討論。
 
 1. 兩位都要已經在會議裡、而且是同一個專案資料夾；選不同家的 AI 比較容易看出漏掉的地方。目標用使用者的原話，打 `{act:"start", goal, driver, navigator}`，再用 `room.js wait` 等。
-2. 等完打 `GET /api/summary`，`pair.phase` 是 `agree` 時，`pair.proposal` 是打算改的檔和原因。整份列給使用者，**他同意哪些才把哪些放進 `scope` 打 `agree`**；不准代按，也不准自己加檔。填 `.` 代表整個專案，使用者明講才用。
+2. 等完打 `GET /api/summary`，`pair.phase` 是 `agree` 時，`pair.proposal` 是打算改的檔和原因。整份列給使用者，**他同意哪些才把哪些放進 `scope` 打 `agree`**，一個檔一項、寫完整路徑；不准代按，也不准自己加檔。填 `.` 代表整個專案，使用者明講才用。
 3. 之後會自己一步一步做，停下來時看 `pair.paused` 的原因：
 
 | 停下來的原因 | 接下來 |
 |------|------|
-| 改到同意的範圍以外，或要刪檔 | `pending` 裡有申請，把檔名和要改什麼告訴使用者，照他的回答打 `/api/permission`；這種申請一律不准自己放行 |
+| 改到同意的範圍以外，或要刪檔 | `pending` 裡有申請，先打 `/api/permission/ask`，把檔名和要改什麼告訴使用者，照他的回答打 `/api/permission`；這種申請一律不准自己放行 |
 | 有一件事要使用者決定 | 照步驟 6 問他，再用 `/api/desk` 的 `decide` 記下；定案後會自己接著做。Pair 中不能用 `ask`、`argue`、`rewrite` |
 | 用量到上限 | `continue` 等於再給一份同樣的額度，使用者同意才打 |
 | 已經連續做了 10 步、被退回 3 次、連續沒有改成 | 告訴使用者做到哪、卡在哪，問他要繼續、換做法、還原還是跳過 |

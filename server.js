@@ -240,6 +240,12 @@ const routes = {
     meeting.decide(b.id, b.decision);
     return { ok: true };
   },
+  'POST /api/permission/watch': async (b) => {
+    const seconds = Number(b.seconds);
+    if (!(seconds > 0 && seconds <= 3600)) throw new Error('seconds 要填 1 到 3600');
+    return { until: meeting.expectHost(seconds) };
+  },
+  'POST /api/permission/ask': async (b) => { meeting.leaveToUser(b.id); return { ok: true }; },
   'POST /api/stop': async () => { meeting.stop(); return { ok: true }; },
   'POST /api/shutdown': async (b) => {
     if (!b.force && meeting.hasContent()) {

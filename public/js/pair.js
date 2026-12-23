@@ -26,7 +26,7 @@ function pairStatus(pair) {
 function pairScopeHtml(pair) {
   const why = pair.proposal.filter((x) => x.why).map((x) => `<li><code>${esc(x.path)}</code> ${esc(x.why)}</li>`).join('');
   return `<h2>這次可以改哪些檔？</h2>
-    <p>一行一個檔案或資料夾，可以自己增減。範圍外的檔要改時會再問你；密碼檔和 .git 一律不能改。</p>
+    <p>一行一個檔案或資料夾，可以自己增減；同一行寫好幾個要用頓號或逗號隔開，檔名有空白就用引號包起來。範圍外的檔要改時會再問你；密碼檔和 .git 一律不能改。</p>
     <textarea id="pairScope" rows="${Math.min(8, Math.max(3, pair.proposal.length + 1))}" aria-label="可以改的檔案或資料夾" spellcheck="false">${esc(pair.proposal.map((x) => x.path).join('\n'))}</textarea>
     ${why ? `<details><summary>AI 為什麼列這些</summary><ul>${why}</ul></details>` : ''}`;
 }
