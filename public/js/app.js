@@ -61,6 +61,7 @@ function render() {
   reqField.sync();
   refreshJoin();
   syncLimits();
+  renderQuota();
   renderAccess();
   renderPermission();
   renderPair();

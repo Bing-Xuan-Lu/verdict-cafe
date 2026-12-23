@@ -8,6 +8,7 @@ const { refreshEngines, detectEngines, isUsable, unusableReason, validateModel, 
 const { summarize, cachedSummary } = require('./lib/ai/summary');
 const { saveBaseDirs } = require('./lib/infra/access');
 const mcp = require('./lib/ai/mcp');
+const quota = require('./lib/ai/quota');
 const rooms = require('./lib/infra/rooms');
 const { Records } = require('./lib/infra/records');
 const { Roles } = require('./lib/infra/roles');
@@ -16,7 +17,7 @@ const { Decisions } = require('./lib/infra/decisions');
 const { Drafts } = require('./lib/infra/drafts');
 const { isForeign } = require('./lib/infra/origin');
 
-let enginesReady = refreshEngines();
+let enginesReady;
 
 /**
  * 帶入舊對話時先由原本那家 AI 整理摘要；同一場舊對話沒更新就重用上次的摘要
@@ -92,6 +93,9 @@ const meeting = new Meeting((state) => {
   for (const res of clients) res.write(data);
   if (!closing) drafts.saveSoon(PORT, () => meeting.toDraft());
 }, { records });
+quota.onChange(() => meeting.emit());
+// 檢查 AI 時就會回報額度，要等上面接好通知才開始
+enginesReady = refreshEngines();
 
 /**
  * @param {http.ServerResponse} res
@@ -156,6 +160,7 @@ const routes = {
   'GET /api/state': async () => meeting.snapshot(),
   'GET /api/summary': async () => meeting.summary(),
   'GET /api/wait': async (b, query) => waitForRound(query),
+  'POST /api/handover': async (b) => { meeting.setHandover(b); return { ok: true }; },
   'POST /api/topic': async (b) => { meeting.setTopic(b.topic); return { ok: true }; },
   'POST /api/requirements': async (b) => { meeting.setRequirements(b.files); return { ok: true }; },
   'POST /api/participants': async (b) => {
@@ -218,7 +223,7 @@ const routes = {
       handOver: () => pair.handOver(),
       skip: () => pair.skip(),
       undo: () => pair.undo(),
-      finish: () => pair.finish(),
+      finish: () => pair.finish({ summary: b.summary }),
     };
     if (!Object.hasOwn(acts, b.act)) throw new Error('不認得的動作');
     meeting.runner.setLimits({ roundTokens: b.roundTokens, meetingTokens: b.meetingTokens });

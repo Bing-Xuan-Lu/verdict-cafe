@@ -176,7 +176,10 @@ $('deskMain').addEventListener('click', (e) => {
   const jump = e.target.closest('[data-jump]')?.dataset.jump;
   if (jump) {
     showView('talk');
-    document.querySelector(`[data-msg="${jump}"]`)?.scrollIntoView({ block: 'center' });
+    const target = document.querySelector(`[data-msg="${jump}"]`);
+    // 收合的段落裡面還有收合的步驟，每一層都要打開才捲得到
+    for (let d = target?.closest('details'); d; d = d.parentElement.closest('details')) d.open = true;
+    target?.scrollIntoView({ block: 'center' });
     return;
   }
   const btn = e.target.closest('[data-act]');

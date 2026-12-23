@@ -68,7 +68,7 @@ function renderMessages() {
   const box = $('messages');
   const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 120;
   const stage = stageOf();
-  const html = (stage === 'empty' ? START_CARD : (state.pair ? pairTalkHtml(state.pair) : state.messages.map(messageHtml).join('')) + (stage === 'ready' ? READY_CARD : ''))
+  const html = (stage === 'empty' ? START_CARD : talkHtml() + (stage === 'ready' ? READY_CARD : ''))
     + (state.status ? `<div class="typing">${esc(state.status)}<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span></div>` : '');
   if (!keepOpen(box, () => setHtml(box, html))) return;
   animateNew(box, 'data-msg');

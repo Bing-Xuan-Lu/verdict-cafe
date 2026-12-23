@@ -79,6 +79,14 @@ input[type=checkbox] { width: 1.15rem; height: 1.15rem; padding: 0; flex: none; 
 .avatar { width: 2.5rem; height: 2.5rem; border-radius: 50%; flex: none; }
 .side .empty { margin: .25rem 0; color: var(--room-sub); text-align: left; }
 
+/* 各家帳號的剩餘額度 */
+.quota { display: flex; flex-direction: column; gap: .6rem; }
+.quota h4 { margin: 0; font-size: 1rem; }
+.quota p { margin: 0; font-size: 1rem; color: var(--room-sub); font-variant-numeric: tabular-nums; }
+.quota p b { color: var(--room-text); }
+.quota p.low, .quota p.low b { color: var(--alarm); }
+.quota small { font-size: .9375rem; color: var(--room-sub); }
+
 /* 左側折疊區與表單 */
 .side summary { cursor: pointer; border-radius: var(--r-s); }
 .side summary:hover { color: var(--glow); }

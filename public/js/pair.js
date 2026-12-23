@@ -75,32 +75,64 @@ function pairPlanHtml(pair) {
     <button type="button" class="pair-more" data-all>看全部步驟</button>`;
 }
 
+const messageIndex = (id) => (id ? state.messages.findIndex((m) => m.id === id) : -1);
+const messagesHtml = (from, to) => state.messages.slice(from, to).map(messageHtml).join('');
+
 /**
- * Pair 時的對話：做完的步驟各收成一行，只攤開正在做的這一步
- * @param {object} pair
+ * @param {{key: string, mark: string, title: string, note: string, body: string, extra?: string, kind?: string}} opt title、extra、body 是 HTML
  */
-function pairTalkHtml(pair) {
-  const { messages } = state;
-  const after = (id) => messages.findIndex((m) => m.id === id) + 1;
-  const html = (from, to) => messages.slice(from, to).map(messageHtml).join('');
-  const fold = (key, mark, title, note, body) => `<details class="step-fold" data-keep="${key}"><summary><b aria-hidden="true">${mark}</b><span>${title}</span><small>${note}</small></summary><div>${body}</div></details>`;
+const foldHtml = ({ key, mark, title, note, body, extra = '', kind = '' }) => `<details class="step-fold${kind}" data-keep="${key}"><summary><b aria-hidden="true">${mark}</b><span>${title}${extra}</span><small>${note}</small></summary><div>${body}</div></details>`;
+
+/**
+ * 一段 Pair 的對話：做完的步驟各收成一行，只攤開正在做的這一步
+ * @param {{since: string, steps: object[], step?: object}} pair
+ * @param {number} end 這一段到第幾則為止
+ * @param {string} [prefix] 收合紀錄的前綴，每一段的步驟編號都從 1 開始，不加會互相蓋到
+ */
+function pairTalkHtml(pair, end, prefix = '') {
+  const after = (id) => messageIndex(id) + 1;
+  const start = Math.max(0, messageIndex(pair.since));
   const marks = [...pair.steps, pair.step].filter((s) => s && after(s.from));
-  if (!marks.length) return html(0);
-  const start = Math.max(0, after(pair.since) - 1);
-  const folds = [fold('before', '✓', '開始前', '找出要改的檔、分成幾步', html(start, after(marks[0].from)))];
+  if (!marks.length) return messagesHtml(start, end);
+  const folds = [foldHtml({ key: `${prefix}before`, mark: '✓', title: '開始前', note: '找出要改的檔、分成幾步', body: messagesHtml(start, after(marks[0].from)) })];
   let rest = '';
   marks.forEach((s, i) => {
     const from = after(s.from);
     if (s === pair.step) {
-      rest = `<div class="step-now" data-step="${s.n}"><h2>第 ${s.n} 步　${withCode(pairStepTitle(s))}</h2>${s.name ? `<p>${withCode(s.task)}</p>` : ''}</div>${html(from)}`;
+      rest = `<div class="step-now" data-step="${s.n}"><h2>第 ${s.n} 步　${withCode(pairStepTitle(s))}</h2>${s.name ? `<p>${withCode(s.task)}</p>` : ''}</div>${messagesHtml(from, end)}`;
       return;
     }
-    const to = marks[i + 1] ? after(marks[i + 1].from) : after(s.to);
-    const note = [s.names.length ? `改了 ${s.names.length} 個檔` : '沒有改檔', s.result === 'skip' ? '跳過' : s.rejects ? `退回 ${s.rejects} 次` : ''].filter(Boolean).join('，');
-    folds.push(fold(`step-${s.n}`, s.result === 'skip' ? '–' : '✓', `第 ${s.n} 步　${withCode(pairStepTitle(s))}`, note, html(from, to)));
-    if (i === marks.length - 1) rest = html(to);
+    const to = marks[i + 1] ? after(marks[i + 1].from) : after(s.to) || end;
+    const ending = { skip: '跳過', open: '沒做完' }[s.result] || (s.rejects ? `退回 ${s.rejects} 次` : '');
+    const note = [s.names.length ? `改了 ${s.names.length} 個檔` : '沒有改檔', ending].filter(Boolean).join('，');
+    folds.push(foldHtml({ key: `${prefix}step-${s.n}`, mark: s.result === 'pass' ? '✓' : '–', title: `第 ${s.n} 步　${withCode(pairStepTitle(s))}`, note, body: messagesHtml(from, to) }));
+    if (i === marks.length - 1) rest = messagesHtml(to, end);
   });
-  return `${html(0, start)}<div class="step-folds">${folds.join('')}</div>${rest}`;
+  return `<div class="step-folds">${folds.join('')}</div>${rest}`;
+}
+
+/**
+ * 現場對話：結束的每一段 Pair 收成一行，附上摘要，點開才看每一步
+ */
+function talkHtml() {
+  const { pair, messages } = state;
+  const parts = [];
+  let at = 0;
+  (state.segments || []).forEach((seg, i) => {
+    const start = messageIndex(seg.since);
+    const end = messageIndex(seg.to) + 1;
+    if (start < at || !end) return;
+    const files = new Set(seg.steps.flatMap((s) => s.names)).size;
+    parts.push(messagesHtml(at, start), foldHtml({
+      key: `seg-${i + 1}`, kind: ' segment', mark: seg.steps.every((s) => s.result !== 'open') ? '✓' : '–',
+      title: `<strong>第 ${i + 1} 段　${withCode(seg.goal.split('\n')[0])}</strong>`, extra: seg.summary ? `<em>${withCode(seg.summary)}</em>` : '',
+      note: `${seg.steps.length} 步，${files ? `改 ${files} 個檔` : '沒有改檔'}`, body: pairTalkHtml(seg, end, `seg-${i + 1}-`),
+    }));
+    at = end;
+  });
+  const begin = pair ? Math.max(at, messageIndex(pair.since)) : messages.length;
+  parts.push(messagesHtml(at, begin), pair ? pairTalkHtml(pair, messages.length) : '');
+  return parts.join('');
 }
 
 /**
@@ -187,7 +219,8 @@ function renderPair() {
   const stage = { agree: '', finished: '做完了', scope: '正在找要改哪些檔' }[pair.phase] ?? (pair.step ? '' : '正在想下一步');
   keepOpen(card, () => setHtml(card, `<div class="pair-main"><details class="pair-goal" data-keep="goal"><summary>${esc(pair.goal)}</summary></details>
     ${pair.phase === 'agree' ? pairScopeHtml(pair) : ''}${stage ? `<p class="pair-stage">${stage}</p>` : ''}
-    ${pair.paused ? `<p class="pair-paused">${esc(pair.paused)}</p>` : ''}${pairPlanHtml(pair)}</div>
+    ${pair.paused ? `<p class="pair-paused">${esc(pair.paused)}</p>` : ''}${pairPlanHtml(pair)}
+    ${state.handover ? `<details class="pair-handover" data-keep="handover"><summary>交接單（${esc(state.handover.by)} 寫的，${timeOf(state.handover.time)}）</summary><p>${esc(state.handover.text)}</p></details>` : ''}</div>
     <div class="pair-acts">${pairActsHtml(pair)}${pairNotesHtml(pair)}</div>`)) && celebrateStep(pair);
 }
 

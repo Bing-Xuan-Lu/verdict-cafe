@@ -26,6 +26,8 @@
 .pair-plan .now > div > * + * { margin-top: .3rem; }
 .pair-plan .pair-back { color: var(--warn); font-weight: 700; }
 .pair-files { flex: none; align-self: flex-start; padding: 0; border: 0; background: none; color: var(--act); text-decoration: underline; }
+.pair-handover { margin-top: 1rem; font-size: 1.0625rem; }
+.pair-handover p { margin: .4rem 0 0; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
 .pair-more { display: none; }
 .pair-acts { display: flex; flex-wrap: wrap; gap: .6rem; padding: 1rem 1.4rem; border-top: 1px solid var(--line); }
 .pair-acts button { flex: 1 1 auto; padding-inline: .5rem; white-space: nowrap; }
@@ -40,6 +42,14 @@
 .step-fold > summary small::after { content: " ▸"; }
 .step-fold[open] > summary small::after { content: " ▾"; }
 .step-fold > div { display: flex; flex-direction: column; gap: 1.4rem; padding: .8rem 0 1.6rem; }
+.step-fold.segment { max-width: 62rem; border: 1px solid var(--line); }
+.step-fold.segment > summary { padding: .7rem .9rem; }
+.step-fold.segment > summary span { min-width: 0; }
+.step-fold.segment > summary strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.step-fold.segment > summary em { display: block; margin-top: .2rem; font-style: normal; line-height: 1.7; color: var(--sub); overflow-wrap: anywhere; }
+/* 段落一多，只有最新一段的摘要攤著 */
+.step-fold.segment:has(~ .segment):not([open]) > summary em { display: none; }
+.step-fold.segment > div { padding: .4rem .9rem 1.2rem; }
 .step-now { max-width: 62rem; }
 .step-now h2 { margin: 0; font-size: 1.1875rem; }
 .step-now p { margin: .3rem 0 0; font-size: 1.0625rem; overflow-wrap: anywhere; }

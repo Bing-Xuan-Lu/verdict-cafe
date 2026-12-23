@@ -135,6 +135,52 @@ test('下一段 Pair 帶著上一段做完的步驟和要記住的規則', async
   }
 });
 
+test('結束時寫的摘要取代步驟清單帶給下一段，網頁拿得到每一段的頭尾', async (t) => {
+  const r = room(t, {
+    n: [SCOPE, next('改成 v1'), '【過】\n【記住】版本寫在 a.js\n【全部做完】', SCOPE, next('改成 v2'), '【全部做完】'],
+    d: [edit('v0', 'v1'), edit('v1', 'v2')],
+  });
+  await begin(r);
+  r.pair.finish({ summary: '版本升到 v1，測試通過' });
+  const [seg] = r.meeting.snapshot().segments;
+  const ids = r.meeting.messages.map((m) => m.id);
+  assert.ok(ids.indexOf(seg.since) >= 0 && ids.indexOf(seg.to) === ids.length - 1);
+  assert.equal(seg.steps[0].files, undefined);
+  assert.deepEqual(r.meeting.summary().segments, [{ goal: '升到 v9', summary: '版本升到 v1，測試通過', steps: 1, files: ['a.js'] }]);
+  await begin(r, { goal: '第二段' });
+  for (const call of [r.nav.calls[3], r.drv.calls[1]]) {
+    assert.match(call.prompt, /「升到 v9」\n版本升到 v1，測試通過\n {3}記住：版本寫在 a\.js/);
+    assert.doesNotMatch(call.prompt, /1\. 改成 v1/);
+  }
+});
+
+test('段數再多，帶給 AI 和主持人的字數也有上限；放不下的舊段只留名稱', async (t) => {
+  const r = room(t, { n: [SCOPE], d: [] });
+  const steps = [{ n: 1, task: 'x', memo: '', names: ['a.js'], reasons: [], rejects: 0, result: 'pass' }];
+  r.pair.log = Array.from({ length: 20 }, (_, i) => ({ goal: `第${i + 1}段\n內容`, dir: r.dir, summary: `摘要${i + 1}：${'字'.repeat(390)}`, steps }));
+  await r.pair.start({ goal: '接著做', driver: '甲', navigator: '乙' });
+  await r.pair.run();
+  const [{ prompt }] = r.nav.calls;
+  assert.match(prompt, /摘要20：/);
+  assert.doesNotMatch(prompt, /摘要5：/);
+  assert.match(prompt, /更早做完的段落（細節去讀檔）：.*「第1段」/);
+  assert.ok(prompt.length < 9000, `提問 ${prompt.length} 字`);
+  const brief = r.meeting.summary().segments;
+  assert.deepEqual(brief.map((x) => Boolean(x.summary)), [...Array(15).fill(false), ...Array(5).fill(true)]);
+  assert.equal(brief[0].goal, '第1段');
+});
+
+test('無人看守做滿 10 步要求收尾，不是叫人按繼續', async (t) => {
+  const steps = Array.from({ length: 11 }, (_, i) => i);
+  const r = room(t, {
+    n: [SCOPE, next('改成 v1'), ...steps.slice(1).map((i) => `【過】\n${next(`改成 v${i + 1}`)}`)],
+    d: steps.map((i) => edit(`v${i}`, `v${i + 1}`)),
+  });
+  await begin(r, { unattended: true });
+  assert.equal(r.pair.view().steps.length, 10);
+  assert.match(r.pair.view().paused, /做滿 10 步了，該收尾.*寫摘要結束這一段/);
+});
+
 test('改到範圍外要主持人決定：同意就接著審查，拒絕就請 Driver 想別的做法', async (t) => {
   const r = room(t, { n: [SCOPE, next('改 b'), `【過】\n${next('再改 b')}`, '【全部做完】'], d: [edit('b0', 'b1', 'b.js'), edit('b1', 'b2', 'b.js'), edit('v0', 'v1')] });
   await begin(r);

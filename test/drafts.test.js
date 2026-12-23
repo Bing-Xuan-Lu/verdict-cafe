@@ -76,3 +76,20 @@ test('自動存檔：存最新的內容，沒東西或正常關閉就不留檔',
   await wait();
   assert.equal(drafts.load(1), null);
 });
+
+test('交接單跟著會議接回；換主持要明講，被換下來的那位不能再寫', (t) => {
+  const before = openMeeting(t, [fakeProvider('d', [])]);
+  before.meeting.addMessage('主持人', '開始', 'host');
+  before.meeting.setHandover({ by: '甲主持', text: '第 1 段 資料表\n第 2 段 畫面' });
+  const after = openMeeting(t, [fakeProvider('d', [])]).meeting;
+  after.restoreDraft(JSON.parse(JSON.stringify(before.meeting.toDraft())));
+  assert.equal(after.summary().handover.by, '甲主持');
+  assert.throws(() => after.setHandover({ by: '乙主持', text: '我來' }), /現在由「甲主持」主持/);
+  after.setHandover({ by: '乙主持', text: '接手，做第 2 段', takeOver: true });
+  assert.throws(() => after.setHandover({ by: '甲主持', text: '更新' }), /被換下來的那位就停手/);
+  after.setHandover({ by: '乙主持', text: '第 2 段做完' });
+  assert.throws(() => after.setHandover({ by: '乙主持', text: '字'.repeat(2001) }), /最多 2000 字/);
+  assert.ok(!after.messages.some((m) => m.text.includes('接手，做第 2 段')));
+  after.clear();
+  assert.equal(after.summary().handover, null);
+});

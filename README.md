@@ -12,6 +12,15 @@
 
 討論完要動手改程式，可以接著用 Pair：一位 AI 改檔，另一位檢查，一次一小步。能改哪些檔要你先同意，每一步都能還原。用法見 [Pair 寫程式](docs/使用說明.md#pair-寫程式)。
 
+```mermaid
+flowchart LR
+  A["拉各專案的<br/>AI 進來"] --> B["你發問<br/>AI 討論"]
+  B --> C["你在決議桌<br/>拍板"]
+  C --> D["寫成決議檔"]
+  C --> E["用 Pair 改程式<br/>一位改、一位檢查"]
+  E --> F["你跑測試、<br/>自己 commit"]
+```
+
 會議室只在你自己的電腦上跑，用的是你電腦上的 AI 帳號和專案，別人連不進來。
 
 ![操作示範：拉 AI 進來、發問、在決議桌拍板、用 Pair 改程式](docs/images/demo.gif)
@@ -29,6 +38,27 @@
 | `claude`、`codex`、`agy` | 至少一個 | AI 命令列工具，要先登入。Claude Code 要裝命令列版，只裝 VS Code 擴充套件不夠 |
 
 會議室啟動時會實際執行每一家的 CLI，確認跑得起來、也已經登入。跑不起來或沒登入的，選單上會變灰並寫出原因和登入方法；處理好後重新啟動會議室。
+
+---
+
+## 帳號與 API Key
+
+作者不會取得你的 API Key、帳號或密碼，也收不到你的會議內容。
+
+```mermaid
+flowchart LR
+  subgraph PC["你的電腦"]
+    Room["會議室<br/>127.0.0.1"] -- 提問 --> CLI["Claude Code、Codex、agy"]
+    Key["API Key、登入資料"] --- CLI
+    Room --> Data["data/<br/>紀錄、決議、戰績"]
+  end
+  CLI -- 提問和讀到的檔案 --> Cloud["Anthropic、OpenAI、Google"]
+```
+
+- API Key 和登入資料由 Claude Code、Codex、agy 各自存在你的電腦上。會議室不會要你輸入，也不會讀取或另外存一份，只會問這些工具「有沒有登入」。
+- 會議室只在你自己的電腦上執行（`127.0.0.1`），沒有作者的伺服器，也不會回傳使用紀錄。
+- 會議紀錄、決議檔和戰績都存在會議室資料夾的 `data/`，不會進 Git。
+- AI 發言時，提問、會議內容和它讀到的專案檔案，會由該家的 CLI 送到 Anthropic、OpenAI 或 Google，跟你平常直接用這些工具一樣，用的是你自己的帳號和額度。
 
 ---
 
@@ -127,6 +157,17 @@ AI 答完後，要你決定的事會排在「決議桌」。每一件都寫好�
 
 ## 目錄結構
 
+```mermaid
+flowchart TD
+  Web["public/<br/>網頁"] <--> Server["server.js<br/>網頁伺服器與 API"]
+  Cmd["room.js<br/>命令列、主持的 AI"] <--> Server
+  Server --> Meeting["lib/meeting/<br/>會議、決議桌、Pair"]
+  Meeting --> Ai["lib/ai/<br/>用量、額度、摘要"]
+  Meeting --> Prov["lib/providers/<br/>各家 AI 的接法"]
+  Meeting --> Infra["lib/infra/<br/>檔案、權限、存檔"]
+  Prov --> Cli["claude、codex、agy"]
+```
+
 ```text
 verdict-cafe/
 ├── server.js            ← 網頁伺服器與 API
@@ -152,6 +193,7 @@ verdict-cafe/
 │   │   ├── mcp.js           ← 檢查勾選的 MCP
 │   │   ├── summary.js       ← 舊對話摘要：請原本那家 AI 整理、存檔重用
 │   │   ├── usage.js         ← 用量加總與字數換算
+│   │   ├── quota.js         ← 各家帳號的剩餘額度
 │   │   └── activity.js      ← 看 AI 正在做什麼，顯示在機台上
 │   └── infra/           ← 底層系統資源
 │       ├── paths.js         ← 資料夾位置
@@ -176,6 +218,7 @@ verdict-cafe/
 │   │   ├── messages.js      ← 對話
 │   │   ├── composer.js      ← 發問與停止
 │   │   ├── limits.js        ← 額度與更多設定
+│   │   ├── quota.js         ← 左邊的剩餘額度
 │   │   ├── permission.js    ← 同意讀檔、改檔的視窗與允許的資料夾
 │   │   ├── lifecycle.js     ← 清空、結束、關閉會議室
 │   │   ├── ui-mode.js       ← 精簡／完整模式，記住上次的設定
