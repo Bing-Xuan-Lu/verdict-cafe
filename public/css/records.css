@@ -95,6 +95,87 @@
   font-size: .9375rem;
   color: var(--sub);
 }
+.rec-single {
+  margin: 1.8rem 0 .2rem;
+  font-size: 1.1875rem;
+}
+.rec-terms {
+  margin: 0 0 1rem;
+  font-size: 1rem;
+}
+.rec-terms dt {
+  font-weight: 700;
+}
+.rec-terms dd {
+  margin: 0 0 .5rem;
+  color: var(--sub);
+}
+.rec-open {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+.rec-open b::after {
+  content: " ▸";
+  color: var(--act);
+}
+.rec-open[aria-expanded=true] b::after {
+  content: " ▾";
+}
+.rec-open:hover b {
+  color: var(--act);
+}
+.rec-detail > td {
+  background: #f6f9f9;
+}
+.rec-session + .rec-session {
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--line);
+}
+.rec-session h4, .rec-session p {
+  margin: 0;
+}
+.rec-session ul {
+  margin: .5rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+.rec-session li {
+  display: grid;
+  grid-template-columns: 9rem 8rem 7rem minmax(0, 1fr);
+  align-items: center;
+  gap: .2rem 1rem;
+  padding: .25rem 0;
+}
+.rec-session li b {
+  font-weight: 400;
+}
+.rec-session small {
+  font-size: 1rem;
+  color: var(--sub);
+}
+.rec-bar {
+  height: .5rem;
+  border-radius: .25rem;
+  background: var(--line);
+  overflow: hidden;
+}
+.rec-bar i {
+  display: block;
+  height: 100%;
+  background: var(--act);
+}
+.rec-got {
+  font-variant-numeric: tabular-nums;
+}
+.rec-session .rec-lost {
+  margin-top: .4rem;
+  color: var(--seal);
+}
 .rec-table th, .rec-table td {
   min-width: 4.5rem;
   font-size: 1.0625rem;
@@ -185,14 +266,9 @@
   grid-column: 2 / -1;
   justify-self: end;
 }
-.rec-num input, .rec-tiers input {
+.rec-num input {
   width: 5rem;
   margin: 0 .3rem;
-}
-.rec-tiers {
-  display: flex;
-  flex-wrap: wrap;
-  gap: .8rem 1.8rem;
 }
 .rec-warn {
   margin: .6rem 0 0;
@@ -211,12 +287,19 @@
   margin: -2.5rem auto 0;
   text-align: center;
 }
-.rec-cap {
-  margin-top: .9rem;
-  font-size: 1rem;
-}
 
 @media (max-width: 60rem) {
+  .rec-session {
+    position: sticky;
+    left: .85rem;
+    max-width: calc(100vw - 5.5rem);
+  }
+  .rec-session li {
+    grid-template-columns: 1fr auto;
+  }
+  .rec-session li :is(.rec-bar, small) {
+    grid-column: 1 / -1;
+  }
   .records-dlg {
     width: calc(100vw - 1rem);
     height: calc(100dvh - 1rem);

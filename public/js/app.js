@@ -31,7 +31,7 @@ function meetingStatus() {
   if (!rounds) return ['waiting', participants.length ? `${participants.length} 位 AI 已入座，等你問第一個問題` : '還沒有 AI 入座'];
   const minutes = Math.floor((Date.now() - last.time) / 60000);
   const how = last.text === '主持人停止了這一輪' ? '被按了停止' : last.kind === 'system' && /暫停|這一輪沒有開始/.test(last.text) ? '自動暫停了，原因寫在對話最下面' : '大家都講完了';
-  return ['paused', `第 ${rounds} 輪${how}，停了 ${minutes < 1 ? '不到 1' : minutes} 分鐘。在下面提問就會繼續`];
+  return ['paused', `第 ${rounds} 輪${how}，停了${minutes < 1 ? '不到 1' : ` ${minutes}`} 分鐘。在下面提問就會繼續`];
 }
 
 function renderMeetingStatus() {

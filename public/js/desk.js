@@ -55,6 +55,17 @@ function claimHtml(x, c) {
 }
 
 /**
+ * 按鈕按下去，提過做法的 AI 在戰績榜上會怎樣
+ * @param {object} x
+ */
+function deskScoreNote(x) {
+  if (x.decision) return `按了會回到「等你決定」，可以重選，不用額度。${x.decision.who ? `@${esc(x.decision.who)} 在戰績榜會被扣分。` : ''}`;
+  if (!x.claims.length) return '';
+  const several = x.claims.length > 1;
+  return `${several ? '再討論一輪會用到額度。' : ''}按「照我寫的定案」${several ? '或「叫他們再討論一輪」' : ''}，提過做法的 AI 在戰績榜會被扣分；按「選這個」不會。`;
+}
+
+/**
  * @param {object[]} items
  */
 function deskMainHtml(items) {
@@ -73,14 +84,15 @@ function deskMainHtml(items) {
     ${x.decision ? `<p class="ruling">決定：${withCode(x.decision.text)}</p>` : ''}
     ${unclear ? `<div class="unclear-note"><p>${x.unclear ? `這一題${withCode(x.unclear)}。` : '有人的做法寫得不清楚。'}改寫好才能選。改寫會用到額度；你已經知道要怎麼做，也可以直接在下面自己寫決定。</p><button data-act="rewrite" ${canArgue ? '' : 'disabled'}>叫他改寫</button></div>` : ''}
     ${x.claims.length ? `<div class="claims">${x.claims.map((c) => claimHtml(x, c)).join('')}</div>` : '<p class="desk-hint">還沒有人提出做法。</p>'}
-    ${x.decision ? '<div class="case-acts"><button data-act="reopen">撤回決定，重新討論</button></div>' : `
+    ${x.decision ? '<div class="case-acts"><button data-act="reopen">撤回決定，重新討論</button></div>' + `<p class="desk-hint">${deskScoreNote(x)}</p>` : `
     <form class="case-own"><input id="ownInput" aria-label="自己寫決定，或打你的疑問" placeholder="都不合適就自己寫決定；看不懂就打你的疑問" autocomplete="off"><button>照我寫的定案</button>
     ${canAsk ? `<button type="button" data-act="ask" ${canArgue ? '' : 'disabled'}>看不懂，問 AI</button>` : ''}</form>
     ${canAsk ? `<p class="desk-hint">「看不懂，問 AI」不會定案：AI 會回答你，再把這一題重寫一次，會用到額度。不打字直接按，就是整題看不懂。${canArgue ? '' : '（現在有 AI 在發言，或沒有 AI 在場，等一下才能按）'}</p>` : ''}
     <div class="case-acts">
       ${x.claims.length > 1 ? `<button data-act="argue" ${canArgue ? '' : 'disabled'} title="叫提過做法的人再討論一輪，會用到額度">意見不同，叫他們再討論一輪</button>` : ''}
       ${others.length ? `<details class="case-merge"><summary>這題跟別題重複了？</summary><label for="mergeSel">併到哪一題</label><select id="mergeSel"><option value="">選一題…</option>${others.map((o) => `<option value="${o.id}">${esc(o.question)}</option>`).join('')}</select></details>` : ''}
-    </div>`}
+    </div>
+    ${deskScoreNote(x) ? `<p class="desk-hint">${deskScoreNote(x)}</p>` : ''}`}
     <details class="case-history"><summary>討論經過（${x.log.length} 則）</summary>
     <ol class="case-log">${x.log.map((l) => `<li><button data-jump="${l.message}" title="看原文">${timeOf(l.time)} ${esc(l.from)}</button><span>${withCode(l.text)}</span></li>`).join('')}</ol></details></article>`;
 }

@@ -1,5 +1,5 @@
 :root {
-  --glow: #ffb938; --frame: #5aa9ff; --room: #14201f; --booth: #1e2e2d; --booth-line: #3a514f; --room-text: #e9f1ef; --room-sub: #b4c6c3;
+  --glow: #ffb938; --room: #14201f; --booth: #1e2e2d; --booth-line: #3a514f; --room-text: #e9f1ef; --room-sub: #b4c6c3;
   --ink: #17262b; --sub: #475569; --line: #cbd6d9; --field: #8ea1a6; --floor: #e9eff0; --paper: #fff; --code: #eef2f3;
   --act: #0f5f63; --act-dark: #0a484b; --act-soft: #dfeeee;
   --seal: #b0201a; --seal-dark: #8c1712; --warn: #9a3412; --alarm: #ffb0a4;
@@ -32,6 +32,7 @@ input[type=checkbox] { width: 1.15rem; height: 1.15rem; padding: 0; flex: none; 
 .side { --halo: 0 0 0 4px color-mix(in srgb, var(--glow) 28%, transparent); background: var(--room); color: var(--room-text); padding: 1rem; display: flex; flex-direction: column; gap: 1.4rem; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #55706d transparent; }
 .side > * { flex: none; }
 .side h3 { margin: 0; font-size: 1.0625rem; }
+.side-head { display: flex; align-items: center; justify-content: space-between; }
 .side :focus-visible { outline-color: var(--glow); }
 .side select, .side input, .side textarea, .side button, .side .btn { width: 100%; background: var(--booth); border-color: #55706d; color: var(--room-text); }
 .side ::placeholder { color: var(--room-sub); opacity: 1; }
@@ -40,12 +41,13 @@ input[type=checkbox] { width: 1.15rem; height: 1.15rem; padding: 0; flex: none; 
 .side button.primary:hover:not(:disabled) { box-shadow: 0 0 18px -4px var(--glow); }
 .side input[type=checkbox] { width: 1.15rem; accent-color: var(--glow); }
 
-/* 磚牆上掛一塊霓虹燈：外框一種顏色的燈管，店名另一種 */
-.sign { --mortar: #0c1413; border: 3px solid color-mix(in srgb, var(--frame) 72%, #fff); border-radius: var(--r-m); padding: .7rem .8rem .8rem; background: linear-gradient(var(--mortar) 2px, transparent 2px) 0 0 / 100% 14px, linear-gradient(90deg, var(--mortar) 2px, transparent 2px) 0 0 / 34px 28px, linear-gradient(90deg, var(--mortar) 2px, transparent 2px) 17px 14px / 34px 28px, #1d2a2d; box-shadow: 0 0 5px var(--frame), 0 0 20px -2px var(--frame), inset 0 0 5px var(--frame), inset 0 0 24px -6px var(--frame); transition: box-shadow .3s, border-color .3s; }
-.side .sign input { background: none; border: 0; padding: 0; font-size: 1.875rem; font-weight: 700; letter-spacing: .06em; color: color-mix(in srgb, var(--glow) 30%, #fff); text-align: center; -webkit-text-stroke: .6px var(--glow); text-shadow: 0 0 3px var(--glow), 0 0 9px var(--glow), 0 0 22px var(--glow), 0 0 38px var(--glow); }
-.lights { display: flex; justify-content: center; gap: .7rem; }
-.side .lights button { width: 1.6rem; height: 1.6rem; padding: 0; border-radius: 50%; background: var(--c); border: 3px solid var(--room); }
-.side .lights button[aria-pressed=true] { outline: 2px solid var(--room-text); }
+/* 招牌：外框和店名是同一支燈管，同一個顏色 */
+.sign { border: 3px solid var(--glow); border-radius: var(--r-m); padding: .8rem; background: #0b1312; box-shadow: 0 0 16px -3px var(--glow), inset 0 0 16px -6px var(--glow); }
+.side .sign input { background: none; border: 0; padding: 0; font-size: 1.875rem; font-weight: 700; letter-spacing: .06em; color: var(--glow); text-align: center; text-shadow: 0 0 14px color-mix(in srgb, var(--glow) 55%, transparent); }
+.lights { display: flex; align-items: center; gap: .3rem; margin-top: -.7rem; color: var(--room-sub); font-size: .9375rem; }
+.lights span { margin-right: auto; }
+.side .lights button { width: 2rem; height: 2rem; padding: 0; border: .45rem solid transparent; border-radius: 50%; background: var(--c) padding-box; }
+.side .lights button[aria-pressed=true] { outline: 2px solid var(--c); outline-offset: -.3rem; }
 
 .participants { display: flex; flex-direction: column; gap: 1rem; }
 .person { background: var(--booth); border: 1px solid var(--booth-line); border-radius: var(--r-m); padding: 1rem; display: grid; grid-template-columns: 5rem minmax(0, 1fr); gap: .3rem 1rem; transition: border-color .3s; }
@@ -68,6 +70,7 @@ input[type=checkbox] { width: 1.15rem; height: 1.15rem; padding: 0; flex: none; 
 .person .more { grid-column: 1 / -1; font-size: .9375rem; color: var(--room-sub); min-width: 0; }
 .person .more div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .person.context-full { border-color: #ff8a7a; }
+.person .more .wrap { white-space: normal; }
 .person .more .context-hot { color: var(--alarm); font-weight: 700; white-space: normal; }
 .person .acts { grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .2rem .3rem; font-size: .9375rem; margin-top: .3rem; }
 .side .person .x, .menu .grant .x { border: 0; background: none; width: auto; padding: 0 .4rem; color: var(--room-sub); }
@@ -195,7 +198,8 @@ input[type=checkbox] { width: 1.15rem; height: 1.15rem; padding: 0; flex: none; 
 .field-state { font-size: 1rem; color: var(--sub); }
 .field-state.warn { color: var(--warn); font-weight: 700; }
 .views { display: flex; align-items: center; flex-wrap: wrap; gap: 0 .6rem; padding: .7rem 1.75rem 0; border-bottom: 1px solid var(--line); }
-.tabs { display: flex; gap: .3rem; margin-right: auto; align-self: flex-end; }
+.tabs { display: flex; gap: .3rem; align-self: flex-end; }
+.desk-tip { margin-right: auto; }
 .tabs button { border-color: transparent; background: none; border-bottom: 4px solid transparent; border-radius: var(--r-s) var(--r-s) 0 0; font-size: 1.125rem; font-weight: 700; color: var(--sub); }
 .tabs button:hover:not(:disabled) { border-color: transparent; background: rgba(15, 95, 99, .08); }
 .tabs button[aria-selected=true] { color: var(--ink); border-bottom-color: var(--act); }
@@ -247,6 +251,7 @@ input[type=checkbox] { width: 1.15rem; height: 1.15rem; padding: 0; flex: none; 
 .desk-item[aria-current=true] { background: var(--act-soft); border-color: var(--act); }
 .desk-item small { display: block; margin-top: .2rem; font-size: 1rem; color: var(--sub); }
 .desk-hint { color: var(--sub); margin: 0 0 .8rem; }
+.case-acts + .desk-hint { margin-top: .6rem; }
 .desk-add { display: flex; gap: .4rem; margin-top: 1.2rem; }
 .desk-add input { flex: 1; min-width: 0; }
 .desk-main { padding: 1.6rem 2rem 2.4rem; overflow-y: auto; }
@@ -327,7 +332,7 @@ body[data-stage=ready] #textInput { border-color: var(--act); box-shadow: var(--
 #sendMoreState { color: var(--warn); font-weight: 700; }
 .send-more { padding: .7rem .9rem; background: var(--floor); border-radius: var(--r-m); }
 .send-more[hidden] { display: none; }
-.send-acts { display: inline-flex; gap: .5rem; margin-left: auto; }
+.send-acts { display: inline-flex; align-items: center; gap: .5rem; margin-left: auto; }
 
 .mermaid-box { overflow-x: auto; }
 .flow-card { margin-bottom: 1rem; padding: .9rem 1.1rem; border: 1px solid var(--act); border-radius: var(--r-m); background: var(--floor); }
@@ -341,6 +346,7 @@ body[data-stage=ready] #textInput { border-color: var(--act); box-shadow: var(--
 .menu { position: fixed; inset: 3.8rem 1.25rem auto auto; margin: 0; width: 24rem; max-width: calc(100vw - 16px); max-height: calc(100dvh - 5rem); overflow-y: auto; padding: 1rem; border: 1px solid var(--line); border-radius: var(--r-l); background: var(--paper); color: var(--ink); box-shadow: var(--float); }
 .menu:popover-open { display: flex; flex-direction: column; gap: .7rem; }
 .menu p { margin: 0; }
+.menu .menu-note { font-size: 1rem; color: var(--sub); }
 .menu textarea { width: 100%; resize: vertical; }
 .menu summary { cursor: pointer; }
 .menu .access { border: 1px solid var(--line); border-radius: var(--r-s); padding: .45rem .75rem; }
@@ -433,11 +439,11 @@ button.danger:hover:not(:disabled) { background: var(--seal); border-color: var(
   .join-foot p { flex-basis: 100%; }
   .control select { flex: 1; }
   .send-acts { width: 100%; }
-  .send-acts button { flex: 1; }
+  .send-acts button:not(.tip-btn) { flex: 1; }
   .confirm-dlg dl { grid-template-columns: minmax(0, 1fr); gap: .1rem; }
   .confirm-dlg dd { margin-bottom: .6rem; }
   .dlg-actions > * { flex: 1 1 100%; }
 }
 @media (prefers-reduced-motion: reduce) {
-  *, ::backdrop { transition: none !important; animation: none !important; }
+  *, ::before, ::after, ::backdrop { transition: none !important; animation: none !important; }
 }

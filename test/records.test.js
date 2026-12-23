@@ -142,7 +142,7 @@ test('Meeting 結案寫入戰績與決議檔評分：含移出者、同名重入
 
   const backendDoc = fs.readFileSync(written.find((w) => w.name === '後端').file, 'utf8');
   const silentDoc = fs.readFileSync(written.find((w) => w.name === '旁聽者').file, 'utf8');
-  assert.match(backendDoc, /單場評分（DPR）：\d+(\.\d+)? 分（[SABCD] 級）/);
+  assert.match(backendDoc, /這場的分數（滿分 100.*\n {2}- @後端：\d+(\.\d+)? 分/);
   assert.match(silentDoc, /這場沒有發言，不計分/);
   assert.match(backendDoc, /\| 這場花費 \| \d+ 分鐘、AI 發言 3 則.*\|\n\| 要你決定的事 \| 你決定了 1 件，還有 0 件沒決定 \|/);
 });
@@ -174,7 +174,7 @@ test('直接結束：不叫 AI，同一個專案只寫一份決議檔，戰績�
   assert.equal(records.saved.length, 1);
   const doc = fs.readFileSync(written[0].file, 'utf8');
   assert.match(doc, /## 決議\n\n### 要匯出嗎？\n- 決定：用 CSV\n- 在哪裡：匯出頁\n- 原本的狀況：沒有匯出\n- 改完會：用試算表開/);
-  assert.match(doc, /單場評分（DPR） @甲：.*\n- 單場評分（DPR） @乙：這場沒有發言/);
+  assert.match(doc, / {2}- @甲：\d+(\.\d+)? 分\n {2}- @乙：這場沒有發言/);
   assert.doesNotMatch(doc, /未決事項有負責人|待辦完成率/);
 });
 

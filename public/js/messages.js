@@ -47,7 +47,7 @@ function messageHtml(m) {
   if (m.kind === 'system') return `<div class="sys ${m.desk?.act === 'decide' ? 'ruling-note' : ''}" data-msg="${m.id}">${withCode(m.text)}${canRaise(m) ? '<button type="button" class="primary raise" data-raise>調高上限</button>' : ''}</div>`;
   const isHost = m.kind === 'host';
   const who = isHost ? (m.pasted ? '主持人（貼上別的 AI 寫的）' : '主持人') : m.from;
-  return `<div class="msg ${m.kind}${m.pasted ? ' pasted' : ''}" data-msg="${m.id}">
+  return `<div class="msg ${m.kind}${m.pasted ? ' pasted' : ''}" data-msg="${m.id}"${isHost ? '' : ` data-from="${esc(m.from)}"`}>
     ${makeAvatar(who, isHost)}
     <div><div class="meta"><b>${esc(who)}</b>${timeOf(m.time)}</div>
     <div class="bubble">${flowHtml(m.flow)}${renderMarkdown(m.text)}${diffHtml(m.diff, m.id)}</div>${m.usage ? `<div class="usage" title="${esc(fmtUsageDetail(m.usage))}">${fmtUsage(m.usage)}</div>` : ''}</div></div>`;
@@ -69,8 +69,10 @@ function renderMessages() {
   const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 120;
   const stage = stageOf();
   const html = (stage === 'empty' ? START_CARD : (state.pair ? pairTalkHtml(state.pair) : state.messages.map(messageHtml).join('')) + (stage === 'ready' ? READY_CARD : ''))
-    + (state.status ? `<div class="typing">${esc(state.status)}</div>` : '');
+    + (state.status ? `<div class="typing">${esc(state.status)}<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span></div>` : '');
   if (!keepOpen(box, () => setHtml(box, html))) return;
+  animateNew(box, 'data-msg');
+  keepBeat(box);
   if (nearBottom || renderedCount !== state.messages.length) box.scrollTop = box.scrollHeight;
   renderedCount = state.messages.length;
   drawMermaid();

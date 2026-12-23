@@ -37,7 +37,7 @@ function seatState(p) {
 function seatHtml(p, i) {
   const source = p.sourceEngine && p.sourceEngine !== p.engine ? `（${engineLabel(p.sourceEngine)} 的對話）` : '';
   return `
-    <div class="person ${p.busy ? 'busy' : ''} ${contextFull(p) ? 'context-full' : ''} ${p.muted ? 'muted' : ''}">
+    <div class="person ${p.busy ? 'busy' : ''} ${contextFull(p) ? 'context-full' : ''} ${p.muted ? 'muted' : ''}" data-seat="${p.id}" data-seat-name="${esc(p.name)}">
       <div class="screen"><span class="seat-no">${String(i + 1).padStart(2, '0')}</span>${makeAvatar(p.name)}</div>
       <div class="info">
         <div class="name" title="${esc(p.dir)}">@${esc(p.name)}</div>
@@ -48,7 +48,7 @@ function seatHtml(p, i) {
         <div>${esc(engineLabel(p.engine))}｜${esc((p.modelLabel || '預設').replace('（會議室建議）', ''))}</div>
         ${p.role ? `<div title="${esc(p.role)}">${esc(p.role)}</div>` : ''}
         ${p.sourceTitle ? `<div title="${esc(p.sourceTitle)}">帶入摘要：${esc(p.sourceTitle)}${source}</div>` : ''}
-        ${p.handoff ? '<div>下次發言靠共識接續</div>' : ''}
+        ${p.handoff ? '<div class="wrap">已換新對話，下次發言只帶決議桌的結論和寫過的報告</div>' : ''}
         ${p.mcp?.length ? `<div>MCP：${esc(p.mcp.join('、'))}</div>` : ''}
         ${contextLine(p)}
       </div>
@@ -62,9 +62,34 @@ function seatHtml(p, i) {
 }
 
 function renderParticipants() {
-  setHtml($('participants'), state.participants.map(seatHtml).join('') || '<div class="empty">還沒有 AI 上機。</div>');
+  const box = $('participants');
+  if (setHtml(box, state.participants.map(seatHtml).join('') || '<div class="empty">還沒有 AI 上機。</div>')) {
+    animateNew(box, 'data-seat');
+    keepBeat(box);
+    lightSeat();
+  }
   tickSeats();
   setHtml($('chips'), state.participants.map((p) => `<button data-chip="${esc(p.name)}">@${esc(p.name)}</button>`).join(''));
+}
+
+/**
+ * 先說清楚會失去什麼再移出；正在發言或 Pair 的人本來就不能移出，直接講原因
+ * @param {string} id
+ */
+async function removeSeat(id) {
+  const p = state.participants.find((x) => x.id === id);
+  if (!p) return;
+  if (p.busy) throw new Error(`@${p.name} 正在發言，先按停止`);
+  if (state.pair && [state.pair.driver, state.pair.navigator].includes(p.name)) throw new Error(`@${p.name} 正在 Pair，先按「結束 Pair」`);
+  const yes = await askConfirm({
+    tag: '他在這場的記憶會消失', tone: 'danger', title: `把 @${p.name} 移出會議？`, ok: '移出',
+    points: [
+      { label: '會消失', tone: 'lose', text: '他對這場會議的記憶。再拉他進來，要從頭讀這場的發言，會多用額度。' },
+      { label: '會留下', tone: 'keep', text: '他講過的話、決議桌上的做法，結束會議時一樣算戰績。' },
+      { label: '只是想省額度', text: '可以按取消，改用「改旁聽」，他會留在會議室但不主動發言。' },
+    ],
+  });
+  if (yes) await api('/api/participants/remove', { id });
 }
 
 $('participants').addEventListener('click', (e) => {
@@ -75,5 +100,5 @@ $('participants').addEventListener('click', (e) => {
   const usual = e.target.closest('[data-usual]')?.dataset.usual;
   if (usual) return saveUsual(usual).catch(showError);
   const id = e.target.closest('[data-remove]')?.dataset.remove;
-  if (id) api('/api/participants/remove', { id }).catch(showError);
+  if (id) removeSeat(id).catch(showError);
 });

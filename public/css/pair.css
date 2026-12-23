@@ -30,6 +30,7 @@
 .pair-acts { display: flex; flex-wrap: wrap; gap: .6rem; padding: 1rem 1.4rem; border-top: 1px solid var(--line); }
 .pair-acts button { flex: 1 1 auto; padding-inline: .5rem; white-space: nowrap; }
 .pair-acts .primary { flex-basis: 100%; }
+.pair-acts .pair-notes { flex: 1 0 100%; margin: 0; padding: 0; list-style: none; font-size: 1rem; line-height: 1.6; color: var(--sub); }
 
 .step-folds { max-width: 62rem; }
 .step-fold { border-bottom: 1px solid var(--line); }

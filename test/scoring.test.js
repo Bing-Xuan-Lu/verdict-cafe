@@ -43,7 +43,7 @@ function seat(name, over = {}) {
   };
 }
 
-test('滿分場拿 S，各項分數與零硬傷正確', () => {
+test('滿分場拿 100 分，沒有扣分', () => {
   const messages = [
     msg('主持人', '討論匯入流程', 'host'),
     msg('後端', [
@@ -78,27 +78,8 @@ test('滿分場拿 S，各項分數與零硬傷正確', () => {
   const backend = match.players.find((p) => p.name === '後端');
   const res = scoreStats(backend.stats);
   assert.equal(res.score, 100);
-  assert.equal(res.tier, 'S');
   assert.equal(res.penalty, 0);
-  assert.deepEqual(res.flaws, []);
-});
-
-test('有一件無證據主張時，總分達標仍鎖頂在 A；關閉鎖頂可拿 S', () => {
-  const stats = {
-    turns: 3, errorTurns: 0, echoTurns: 0, deniedPermissions: 0,
-    claims: 2, evidencedClaims: 1, adopted: 2,
-    argued: 0, reopened: 0, overruled: 0,
-    objectionsMade: 2, objectionsAccepted: 2, objectionsReceived: 1, objectionsAnswered: 1,
-    stances: 8, evidencedStances: 8,
-    tokens: 40000, output: 4000, activeMs: 60000, costUsd: null,
-  };
-  const capped = scoreStats(stats);
-  assert.ok(capped.score >= 95);
-  assert.equal(capped.tier, 'A');
-  assert.deepEqual(capped.flaws, ['有無證據主張']);
-
-  const uncapped = scoreStats(stats, { flawCapEnabled: false });
-  assert.equal(uncapped.tier, 'S');
+  assert.deepEqual(res.deductions, []);
 });
 
 test('三種回工扣分各算一次，且總分不會低於 0', () => {
@@ -130,11 +111,10 @@ test('三種回工扣分各算一次，且總分不會低於 0', () => {
 
   const res = scoreStats(stats);
   assert.equal(res.penalty, 5 + 8 + 4);
-  assert.ok(res.flaws.includes('有定案被撤回'));
+  assert.deepEqual(res.deductions, [{ key: 'argue', count: 1, points: 5 }, { key: 'reopen', count: 1, points: 8 }, { key: 'overrule', count: 1, points: 4 }]);
 
   const floored = scoreStats({ ...stats, argued: 10, reopened: 10, overruled: 10 });
   assert.equal(floored.score, 0);
-  assert.equal(floored.tier, 'D');
 });
 
 test('中途被移出者照算，且沒發過言的人不收進 players', () => {
@@ -204,12 +184,11 @@ test('difficultyOf、sessionPr 與 powerRating 排序衰減符合手算數字', 
 });
 
 test('改權重後同一筆 match 重算結果不同，且 normalizeScoring 會擋掉壞值不改原物件', () => {
-  const bad = { weights: { adoption: -10, evidence: NaN, review: 'bad' }, flawCapEnabled: 'yes' };
+  const bad = { weights: { adoption: -10, evidence: NaN, review: 'bad' } };
   const norm = normalizeScoring(bad);
   assert.equal(norm.weights.adoption, DEFAULT_SCORING.weights.adoption);
   assert.equal(norm.weights.evidence, DEFAULT_SCORING.weights.evidence);
   assert.equal(norm.weights.review, DEFAULT_SCORING.weights.review);
-  assert.equal(norm.flawCapEnabled, true);
   assert.equal(bad.weights.adoption, -10);
 
   const stats = {
@@ -258,6 +237,10 @@ test('rankPlayers 支援 role 與 model 兩種歸戶，比率分母 0 回 null',
   assert.equal(byRole[1].adoptRate, null);
   assert.equal(byRole[1].noEvidenceRate, null);
   assert.equal(byRole[1].tokensPerContribution, null);
+
+  assert.deepEqual(byRole[0].sessions.map((s) => s.at), [500, 100]);
+  assert.equal(byRole[0].sessions[1].stats.adopted, 1);
+  assert.equal(byRole[0].avgScore, Math.round((byRole[0].sessions[0].score + byRole[0].sessions[1].score) * 5) / 10);
 
   const byModel = rankPlayers([m1, m2, m3], DEFAULT_SCORING, { by: 'model' });
   assert.equal(byModel.length, 1);

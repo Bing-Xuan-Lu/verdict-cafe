@@ -16,15 +16,16 @@
   <aside class="side">
     <div class="sign">
       <input id="shopName" maxlength="12" aria-label="店名" title="點一下改店名" autocomplete="off">
-      <div id="shopLights" class="lights">
-        <button data-light="amber" style="--c:#ffb938" aria-label="琥珀燈"></button>
-        <button data-light="green" style="--c:#62e39a" aria-label="綠燈"></button>
-        <button data-light="cyan" style="--c:#5fd4ee" aria-label="青燈"></button>
-        <button data-light="pink" style="--c:#ff8fb8" aria-label="粉紅燈"></button>
-      </div>
+    </div>
+    <div id="shopLights" class="lights" role="group" aria-labelledby="lightsLabel">
+      <span id="lightsLabel">換燈色</span>
+      <button data-light="amber" style="--c:#ffb938" aria-label="琥珀燈"></button>
+      <button data-light="green" style="--c:#62e39a" aria-label="綠燈"></button>
+      <button data-light="cyan" style="--c:#5fd4ee" aria-label="青燈"></button>
+      <button data-light="pink" style="--c:#ff8fb8" aria-label="粉紅燈"></button>
     </div>
 
-    <h3>機台</h3>
+    <div class="side-head"><h3>機台</h3><button type="button" class="tip-btn" data-tip="seat" aria-label="機台上的字和按鈕是什麼">?</button></div>
     <div id="participants" class="participants"></div>
   </aside>
 
@@ -40,6 +41,7 @@
       <span id="topicState" class="field-state" role="status"></span>
       <button id="reqBtn" type="button" class="req-btn full-only" popovertarget="reqBox"></button>
       <button id="pairBtn" type="button">Pair 寫程式</button>
+      <button id="pairTip" type="button" class="tip-btn" data-tip="pair" aria-label="Pair 是什麼，什麼時候用">?</button>
       <button id="endBtn" class="primary">結束會議</button>
     </header>
 
@@ -48,6 +50,7 @@
         <button id="viewTalk" role="tab" aria-selected="true">現場對話</button>
         <button id="viewDesk" role="tab" aria-selected="false">決議桌<span id="deskCount"></span></button>
       </div>
+      <button type="button" class="tip-btn desk-tip" data-tip="desk" aria-label="決議桌怎麼用">?</button>
       <span id="totalUsage" class="usage-total"></span>
       <button id="usageTip" type="button" class="tip-btn" data-tip="usage" aria-label="用量怎麼看" hidden>?</button>
     </div>
@@ -87,6 +90,7 @@
         </span>
         <button id="sendMoreBtn" type="button" class="more-btn full-only" aria-expanded="false" aria-controls="sendMore">更多設定<span id="sendMoreState"></span></button>
         <span class="send-acts">
+          <button type="button" class="tip-btn" data-tip="stop" aria-label="按停止會怎樣">?</button>
           <button id="stopBtn" disabled>停止</button>
           <button id="sendBtn" class="primary">送出</button>
         </span>
@@ -130,7 +134,7 @@
       </div>
       <div class="join-row">
         <div class="field">
-          <label for="engineSel"><b class="step">3</b>選 AI</label>
+          <div class="field-head"><label for="engineSel"><b class="step">3</b>選 AI</label><button type="button" class="tip-btn" data-tip="engine" aria-label="選哪家 AI">?</button></div>
           <select id="engineSel"></select>
         </div>
         <div class="field">
@@ -140,7 +144,7 @@
       </div>
       <div class="join-row solo-only">
         <div class="field">
-          <div class="field-head"><label for="nameInput">在會議裡的名稱</label></div>
+          <div class="field-head"><label for="nameInput">在會議裡的名稱（單獨問他時打 @名稱）</label></div>
           <input id="nameInput" placeholder="不填就用資料夾名稱" autocomplete="off">
         </div>
         <div class="field">
@@ -158,7 +162,7 @@
   </div>
   <footer class="join-foot">
     <p id="joinPicked" role="status"></p>
-    <button id="joinMoreBtn" type="button" title="同一個專案要好幾個角色時用：加入後視窗不關，專案還選著">加入，再加一位</button>
+    <button id="joinMoreBtn" type="button" title="同一個專案要好幾個角色時用：加入後視窗不關，專案還選著">加入，再加同專案的下一位</button>
     <button id="joinBtn" type="button" class="primary">加入會議</button>
   </footer>
 </dialog>
@@ -218,6 +222,7 @@
     <p id="pairWho" class="pair-note" role="status"></p>
     <div class="pair-stats"><b>在網咖改檔的紀錄</b><ul id="pairStats"></ul></div>
     <label id="pairSwapRow" class="check"><input id="pairSwap" type="checkbox">每 3 步互換角色</label>
+    <p id="pairSwapNote" class="pair-note">讓兩位輪流改檔和檢查。不勾就從頭到尾由同一位改、另一位檢查。</p>
     <div class="dlg-actions"><button type="button" data-close>取消</button><button class="primary">列出要改哪些檔</button></div>
   </form>
 </dialog>
@@ -246,6 +251,7 @@
   <button id="historyBtn" type="button">歷史決議與待辦</button>
   <button id="tourBtn">重看新手引導</button>
   <a class="btn talk-only" href="/api/export">匯出會議紀錄 (.md)</a>
+  <p class="menu-note talk-only">把到現在為止的發言下載成檔案，會議繼續開。決議檔要按「結束會議」才會寫。</p>
   <details id="accessBox" class="access full-only">
     <summary>允許讀取的資料夾 <span id="accessCount"></span></summary>
     <section>
@@ -280,6 +286,7 @@
 <script src="vendor/mermaid.min.js"></script>
 <script src="js/avatar.js"></script>
 <script src="js/api.js"></script>
+<script src="js/motion.js"></script>
 <script src="js/ui.js"></script>
 <script src="js/item-names.js"></script>
 <script src="js/markdown.js"></script>

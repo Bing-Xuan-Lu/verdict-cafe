@@ -145,6 +145,19 @@ function pairActsHtml(pair) {
   ].join('');
 }
 
+/**
+ * 每顆會動到檔案的按鈕，按了檔案會怎樣
+ * @param {object} pair
+ */
+function pairNotesHtml(pair) {
+  const rows = [
+    pair.undo ? [`還原第 ${pair.undo} 步`, 'AI 在這一步改的檔案回到改之前，再停下來等你說要怎麼改。'] : null,
+    pair.step ? ['跳過這一步', '改到一半的檔案會留著，直接做下一步。'] : null,
+    pair.phase === 'agree' ? ['取消', '不會改任何檔案。'] : ['結束 Pair', '改過的檔案都留著，之後不能再用「還原」。'],
+  ].filter(Boolean);
+  return `<ul class="pair-notes">${rows.map(([name, text]) => `<li><b>${name}</b>：${text}</li>`).join('')}</ul>`;
+}
+
 let pairDone = { id: '', count: 0, at: 0, was: 0 };
 
 /**
@@ -168,13 +181,14 @@ function renderPair() {
   const card = $('pairCard');
   $('pairBtn').hidden = tourIndex < 0 && (Boolean(pair) || !state.participants.length);
   $('pairBtn').disabled = state.running;
+  $('pairTip').hidden = $('pairBtn').hidden;
   card.hidden = !pair || $('messages').hidden;
   if (!pair) return;
   const stage = { agree: '', finished: '做完了', scope: '正在找要改哪些檔' }[pair.phase] ?? (pair.step ? '' : '正在想下一步');
   keepOpen(card, () => setHtml(card, `<div class="pair-main"><details class="pair-goal" data-keep="goal"><summary>${esc(pair.goal)}</summary></details>
     ${pair.phase === 'agree' ? pairScopeHtml(pair) : ''}${stage ? `<p class="pair-stage">${stage}</p>` : ''}
     ${pair.paused ? `<p class="pair-paused">${esc(pair.paused)}</p>` : ''}${pairPlanHtml(pair)}</div>
-    <div class="pair-acts">${pairActsHtml(pair)}</div>`)) && celebrateStep(pair);
+    <div class="pair-acts">${pairActsHtml(pair)}${pairNotesHtml(pair)}</div>`)) && celebrateStep(pair);
 }
 
 /**
@@ -219,6 +233,7 @@ function notePairWho() {
   const wrong = driver && driver === navigator ? '兩邊要選不同人。'
     : driver && driver.dir.toLowerCase() !== navigator.dir.toLowerCase() ? '這兩位在不同的專案，不能 Pair。先把另一位也拉進同一個專案。' : '';
   $('pairSwapRow').hidden = !driver;
+  $('pairSwapNote').hidden = !driver;
   $('pairWho').classList.toggle('warn', Boolean(wrong));
   $('pairWho').textContent = wrong || (!driver ? '你在自己的編輯器改檔，AI 說下一步，改好再幫你看。'
     : driver.engine === navigator.engine ? '這兩位是同一家 AI，看法容易一樣；換成不同家比較容易抓到錯。' : '');
