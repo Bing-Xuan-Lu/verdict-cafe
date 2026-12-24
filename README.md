@@ -10,7 +10,7 @@
 
 把你電腦上好幾個專案的 AI 對話拉進同一個網頁開會。你當主持人發問，各專案的 AI 看著自己的程式碼回答，彼此也能互相問。要你決定的事會排上「決議桌」，你一件一件拍板。開完會，每個專案會拿到一份跟自己有關的決議。
 
-討論完要動手改程式，可以接著用 Pair：一位 AI 改檔，另一位檢查，一次一小步。能改哪些檔要你先同意，每一步都能還原。用法見 [Pair 寫程式](docs/使用說明.md#pair-寫程式)。
+討論完要動手改程式，可以接著用 Pair：一位 AI 改檔，另一位檢查，一次一小步。由 AI 主持時，做完還有第三位照驗收表開頁面測。能改哪些檔要你先同意，每一步都能還原。用法見 [Pair 寫程式](docs/使用說明.md#pair-寫程式)。
 
 ```mermaid
 flowchart LR
@@ -109,7 +109,7 @@ AI 答完後，要你決定的事會排在「決議桌」。每一件都寫好�
 | `node room.js start --open` | 沒開就在背景啟動，已經開著就沿用；並打開網頁讓使用者看。不加 `--open` 就不開網頁 |
 | `node room.js start --new --open` | 另外再開一間，自動挑沒人用的號碼（3940、3941…），回傳網址 |
 | `node room.js status` | 列出開著的每一間：網址、議題、與會者、幾則訊息、誰在講話 |
-| `node room.js wait --since N` | 等這一輪講完或有權限申請，只印出第 N 則之後的新訊息，不用反覆抓整場內容 |
+| `node room.js wait --since N` | 等這一輪講完或有權限申請，只印出第 N 則之後的新訊息，不用反覆抓整場內容。有權限申請時先留 40 秒給你在網頁上按，`--grace 0` 是不留 |
 | `node room.js api GET roles` | 呼叫會議室的介面，名稱不用寫 `/api/`。`POST` 的 JSON 用 `--file 檔案` 或標準輸入給 |
 | `node room.js install-skill` | 把主持會議的 Skill 裝進這台電腦的 Claude Code、Codex、agy；會議室換資料夾或更新後要重跑 |
 | `node room.js stop` | 關閉會議室。裡面還有會議時會拒絕：已經結案、決議檔和回放都在，就直接加 `--force`；還沒結案要先問過使用者。`--all` 關掉全部 |
@@ -181,6 +181,7 @@ verdict-cafe/
 │   │   ├── permissions.js   ← 資料夾權限與讀寫申請
 │   │   ├── casting.js       ← 把入座的人對到角色名單，列出各角色的成績
 │   │   ├── pair.js          ← Pair 寫程式的流程：下一步、改檔、檢查、換新對話
+│   │   ├── pair-test.js     ← Pair 的驗收表、給測試的人的提問、核對判定有沒有證據
 │   │   ├── pair-prompt.js   ← 組給 Driver 和 Navigator 的提問，讀回他們的結論
 │   │   ├── desk.js          ← 決議桌：整理各方主張、記錄主持人的決定、寫進決議檔
 │   │   ├── kpi.js           ← 審查意見與回應配對、決議檔開頭的「會議成效」表
@@ -202,6 +203,9 @@ verdict-cafe/
 │       ├── rooms.js         ← 登記開著的會議室、檢查間數上限、會議紀錄、已結束會議的清單與刪除
 │       ├── code-edits.js    ← Pair 改檔、刪檔，擋掉密碼和金鑰檔
 │       ├── step-diff.js     ← 記下 Pair 每一步改了什麼，用來還原
+│       ├── step-check.js    ← Pair 每一步改完跑靜態檢查
+│       ├── page-run.js      ← Pair 做完後，照測試的人寫的在瀏覽器操作
+│       ├── unit-names.js    ← 新檔案的名字有沒有照同一層的舊單元
 │       ├── slots.js         ← 全部會議室共用的發言名額，滿了就排隊
 │       ├── skill.js         ← 把 skill/ 裡的 Skill 裝進各家 AI
 │       ├── roles.js         ← 這台電腦的角色名單存讀

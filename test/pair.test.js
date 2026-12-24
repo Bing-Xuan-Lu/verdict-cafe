@@ -346,3 +346,72 @@ test('同意範圍時一行寫好幾個檔，改到後面那幾個不會再問',
   assert.equal(r.read('b.js'), 'b1\n');
   assert.equal(r.pair.view().phase, 'finished');
 });
+
+/** 每次被叫到就照檔案內容決定對錯的檢查程式 */
+function checker(r) {
+  const file = path.join(r.root, 'check.js');
+  fs.writeFileSync(file, "const bad = process.argv.slice(2).filter((f) => require('fs').readFileSync(f, 'utf8').includes('壞'));\nconsole.log(bad.length ? '第 1 行 用了沒定義的變數' : '0 條');\nprocess.exit(bad.length ? 1 : 0);\n");
+  return [process.execPath, file];
+}
+
+test('每一步改完跑靜態檢查：結果給 Navigator 看，有錯就不能過，逐條說明是誤報才放行', async (t) => {
+  const r = room(t, {
+    n: [SCOPE, next('改成 v1'), `【過】\n${next('改成 v2')}`, `【過】\n${next('改成 v2')}`, '【過】\n【誤報】a.js 第 1 行，那是字串\n【全部做完】好了'],
+    d: [edit('v0', '壞1'), edit('壞1', 'v1'), edit('v1', '壞2')],
+  });
+  await begin(r, { check: checker(r) });
+  assert.equal(r.pair.view().phase, 'finished');
+  assert.match(r.nav.calls[2].prompt, /靜態檢查：有錯\n```\n第 1 行 用了沒定義的變數/);
+  assert.match(r.nav.calls[3].prompt, /靜態檢查：沒有錯/);
+  assert.deepEqual(r.pair.view().steps.map((s) => [s.rejects, s.checked]), [[1, true], [0, false]]);
+});
+
+test('檢查指令要寫成陣列，找不到就不開始', async (t) => {
+  const r = room(t, {});
+  await assert.rejects(r.pair.start({ goal: 'x', driver: '甲', navigator: '乙', check: 'node a.js' }), /要寫成陣列/);
+  await assert.rejects(r.pair.start({ goal: 'x', driver: '甲', navigator: '乙', check: ['no-such-tool-x'] }), /找不到 check 的指令/);
+  assert.equal(r.pair.active, false);
+});
+
+test('AI 收尾前要有靜態檢查結果、旁邊的人也看過；缺了要寫原因', async (t) => {
+  const r = room(t, { n: [SCOPE, next('改成 v1'), '【全部做完】好了'], d: [edit('v0', 'v1'), '【意見 @甲】少了說明'] });
+  r.meeting.addParticipant({ dir: r.dir, name: '丙', engine: 'd', role: '查', muted: true });
+  await begin(r);
+  assert.throws(() => r.pair.assertReviewed(), /沒有靜態檢查的結果：a\.js.*@丙 這一段都沒有看過/s);
+  assert.throws(() => r.pair.assertReviewed({ checked: 'php -l 查 1 支' }), /沒有靜態檢查/);
+  r.pair.assertReviewed({ reason: '額度用完' });
+  assert.deepEqual(r.meeting.speakingOrder('@丙 看一下 a.js'), ['丙']);
+  await r.meeting.send({ ...ASK, text: '@丙 看一下 a.js' });
+  assert.equal(r.pair.view().phase, 'finished');
+  r.pair.assertReviewed({ checked: 'eslint 查 1 支，0 條' });
+  r.pair.finish({ checked: 'eslint 查 1 支，0 條' });
+  assert.match(r.meeting.messages.at(-1).text, /靜態檢查：eslint 查 1 支，0 條/);
+});
+
+test('新檔名沒照舊單元：先退回並列出既有名字，再寫一次才問主持人；清單上也標出來', async (t) => {
+  const write = (file) => `<<<WRITE ${file}>>>\n<?php\n<<<END>>>`;
+  const r = room(t, {
+    n: ['【會改】admin/swap/del_.php｜刪除，照 admin/news/del.php\n【會改】admin/swap/list.php｜照 admin/news/list.php\n【會改】admin/swap｜整個單元', next('做刪除'), `【過】\n${next('再一個')}`],
+    d: [write('admin/swap/del_.php'), write('admin/swap/del_.php'), write('admin/swap/list.php')],
+  });
+  for (const unit of ['news', 'member', 'order', 'client']) {
+    fs.mkdirSync(path.join(r.dir, 'admin', unit), { recursive: true });
+    for (const f of ['list.php', 'del.php', 'add.php']) fs.writeFileSync(path.join(r.dir, 'admin', unit, f), '<?php\n');
+  }
+  const old = '2020-01-01T00:00:00';
+  execFileSync('git', ['add', '-A'], { cwd: r.dir, stdio: 'ignore' });
+  execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'core.hooksPath=/dev/null', 'commit', '-qm', 'x'], { cwd: r.dir, stdio: 'ignore', env: { ...process.env, GIT_AUTHOR_DATE: old, GIT_COMMITTER_DATE: old } });
+  await r.pair.start({ goal: 'x', driver: '甲', navigator: '乙' });
+  await r.pair.run();
+  assert.deepEqual(r.pair.view().proposal.map((x) => x.nameNote), ['admin 底下的其他單元，同一種用途的檔叫 del.php（4 個單元）', undefined, undefined]);
+  r.pair.agree(['admin/swap']);
+  await r.pair.run();
+  assert.match(r.drv.calls[1].prompt, /檔名沒有照舊單元。admin 底下的其他單元，同一種用途的檔叫 del\.php/);
+  assert.equal(fs.existsSync(path.join(r.dir, 'admin/swap/del_.php')), false);
+  const [ask] = r.meeting.snapshot().pending;
+  assert.match(ask.nameNote, /del\.php（4 個單元）/);
+  r.meeting.decide(ask.id, 'once');
+  await untilIdle(r.meeting);
+  assert.equal(fs.existsSync(path.join(r.dir, 'admin/swap/del_.php')), true);
+  assert.equal(fs.existsSync(path.join(r.dir, 'admin/swap/list.php')), true);
+});

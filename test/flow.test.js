@@ -28,3 +28,14 @@ test('流程圖另存一個檔、跟著那則發言走，不佔發言內容也�
   assert.match(meeting.toMarkdown(), /flowchart TD/);
   assert.deepEqual(new Decisions({ dir: meeting.meetingsDir }).list(), []);
 });
+
+test('點名好幾位時照訊息裡 @ 的先後發言；名字比較長的那位不會連短的一起叫到', async (t) => {
+  const ai = fakeProvider('x', ['看 a.js', '看 b.js', '看 c.js']);
+  const { meeting, dir } = openMeeting(t, [ai]);
+  const shop = dir('shop');
+  for (const name of ['店-架構', '店-架構師長', '店-查', '店-收斂的人']) meeting.addParticipant({ dir: shop, name, engine: 'x', role: name });
+  const text = '@店-查 @店-架構師長 @店-收斂的人 照順序講';
+  assert.deepEqual(meeting.speakingOrder(text), ['店-查', '店-架構師長', '店-收斂的人']);
+  await meeting.send({ text, mode: 'direct', length: 'brief', rounds: 1, maxTurns: 8 });
+  assert.deepEqual(meeting.messages.filter((m) => m.kind === 'ai').map((m) => m.from), ['店-查', '店-架構師長', '店-收斂的人']);
+});

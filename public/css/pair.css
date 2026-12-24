@@ -25,6 +25,10 @@
 .pair-plan .now { margin: .3rem 0; padding: .8rem .6rem; background: var(--act-soft); }
 .pair-plan .now > div > * + * { margin-top: .3rem; }
 .pair-plan .pair-back { color: var(--warn); font-weight: 700; }
+.sys.sys-list { text-align: left; }
+.pair-tests li + li { margin-top: .6rem; }
+.pair-tests .fail > b { color: var(--warn); }
+.pair-tests .none > b { color: var(--sub); }
 .pair-files { flex: none; align-self: flex-start; padding: 0; border: 0; background: none; color: var(--act); text-decoration: underline; }
 .pair-handover { margin-top: 1rem; font-size: 1.0625rem; }
 .pair-handover p { margin: .4rem 0 0; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }

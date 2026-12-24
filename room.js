@@ -4,19 +4,22 @@ const path = require('path');
 
 const { installSkill } = require('./lib/infra/skill');
 const { Drafts } = require('./lib/infra/drafts');
+const { lowReason } = require('./lib/ai/quota');
 const { FIRST_PORT, MAX_ROOMS, openRooms, describeRoom, assertCanOpen } = require('./lib/infra/rooms');
 
 const [name, ...args] = process.argv.slice(2);
 const DEFAULT_PORT = Number(process.env.PORT || FIRST_PORT);
 let port = Number(option('--port')) || DEFAULT_PORT;
 const CLOSED_CODES = new Set(['ECONNREFUSED', 'ECONNRESET', 'UND_ERR_SOCKET', 'UND_ERR_CLOSED']);
+/** 沒講要等多久時，也先留這幾秒給使用者按；使用者說放著跑，人不一定真的離開 */
+const DEFAULT_GRACE = 40;
 const PARENT_AI_ENV =/^(CLAUDECODE$|CLAUDE_CODE_|CODEX_SANDBOX|CODEX_THREAD)/;
 
 const USAGE = `用法：node room.js <指令> [--port 號碼]（不給號碼就是 ${DEFAULT_PORT}）
   start [--open]        沒開就在背景啟動，已經開著就沿用；--open 順便打開網頁
   start --new [--open]  另外再開一間，自動挑沒人用的號碼；最多同時 ${MAX_ROOMS} 間
   status                列出開著的會議室；加 --port 只看那一間
-  wait [--since N] [--grace 秒]  等這一輪講完或有權限申請，印出第 N 則之後的新訊息（JSON）；有給 --grace 就先留這麼多秒讓使用者在網頁上按，網頁會倒數，時間到還沒按才印出；--brief 只印 Pair 停在哪、做完哪些步驟，不印對話全文
+  wait [--since N] [--grace 秒]  等這一輪講完或有權限申請，印出第 N 則之後的新訊息（JSON）；有權限申請時先留幾秒讓使用者在網頁上按（預設 ${DEFAULT_GRACE}，0 是不留），網頁會倒數，時間到還沒按才印出；--brief 只印 Pair 停在哪、做完哪些步驟，不印對話全文
   watch [--warn 分] [--stop 分] [--for 分] [--min-quota %] [--heavy 萬]  監看這一輪：--for 是這支監看最多跑多久，--min-quota 是在場 AI 的 5 小時額度最少要剩多少，到了都會自動中斷；有人短時間用掉超過 --heavy 萬 token（預設 30）警告；換人報耗時、超過 --warn 分（預設 6）警告一次、有給 --stop 就到時自動中斷；與會者上次發言的上下文超過模型視窗 6 成時警告一次；發言中換動作（讀檔、搜尋、執行指令、寫回答）時印一行；整輪結束或主持人發下一輪就退出
   stop [--force]        關閉會議室；裡面還有會議時要加 --force
   stop --all [--force]  關閉全部會議室
@@ -47,6 +50,7 @@ async function briefRound({ total, messages, pending }) {
       phase: pair.phase, paused: pair.paused, plan: pair.plan,
       ...(pair.phase === 'agree' ? { proposal: pair.proposal } : {}),
       steps: pair.steps.map((s) => `${s.n}. ${s.name || clip(s.task)}（${s.result}，退回 ${s.rejects} 次）${s.names.join('、')}`),
+      ...(pair.tests.length ? { tests: pair.tests.map((x) => `${x.id} ${x.act}：${{ pass: '通過', fail: '不通過', none: '沒驗' }[x.result]}。${clip(x.saw)}`) } : {}),
     },
     last: last ? `${last.from}：${clip(last.text)}` : '',
   };
@@ -163,19 +167,6 @@ function readApiBody() {
 }
 
 /**
- * 在場的 AI 裡，5 小時額度已經低於下限的那一家；已經過了重置時間的是舊數字，不算
- * @param {object} s 會議室的精簡狀態
- * @param {number} min 最少要剩幾 %
- */
-function lowQuota(s, min) {
-  for (const p of s.participants || []) {
-    const low = (s.quota?.[p.engineId]?.windows || []).find((w) => w.label.endsWith('5 小時') && w.left < min && !(w.resetsAt <= Date.now()));
-    if (low) return `${p.engine} 的 ${low.label}額度只剩 ${low.left}%，低於 ${min}%`;
-  }
-  return '';
-}
-
-/**
  * 有申請在等的時候，輪到主持的 AI 處理了沒；還沒輪到就過一秒再回答。開著的會議室是還不會倒數的舊版時，直接算輪到
  * @param {number} grace 先留幾秒讓使用者自己按，0 是不留
  */
@@ -228,7 +219,7 @@ const commands = {
   },
   async wait() {
     const since = Number(option('--since')) || 0;
-    const grace = Number(option('--grace')) || 0;
+    const grace = Number(option('--grace') ?? DEFAULT_GRACE) || 0;
     for (;;) {
       const r = await call(`/api/wait?since=${since}&timeout=240`);
       if (r.pending.length ? await isHostTurn(grace) : !r.running) {
@@ -284,7 +275,7 @@ const commands = {
           if (used > heavy) console.log(`[用量警告] ${p.name} 剛才用了 ${tenThousands(used)} 萬 token（他共 ${tenThousands(p.tokens)} 萬，整場 ${tenThousands(s.tokens)} 萬）`);
         }
         const timeUp = total && Date.now() - startedAt >= total * 60000 ? `已經跑了 ${total} 分鐘` : '';
-        const reason = s.running && ((minQuota && lowQuota(s, minQuota)) || timeUp);
+        const reason = s.running && ((minQuota && lowReason(s, minQuota)) || timeUp);
         if (reason) {
           await call('/api/stop', {});
           console.log(`[已中斷] ${reason}`);

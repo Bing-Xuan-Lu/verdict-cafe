@@ -44,7 +44,7 @@ function canRaise(m) {
  * @param {object} m
  */
 function messageHtml(m) {
-  if (m.kind === 'system') return `<div class="sys ${m.desk?.act === 'decide' ? 'ruling-note' : ''}" data-msg="${m.id}">${withCode(m.text)}${canRaise(m) ? '<button type="button" class="primary raise" data-raise>調高上限</button>' : ''}</div>`;
+  if (m.kind === 'system') return `<div class="sys ${m.desk?.act === 'decide' ? 'ruling-note' : ''}${m.text.includes('\n- ') ? ' sys-list' : ''}" data-msg="${m.id}">${withCode(m.text)}${canRaise(m) ? '<button type="button" class="primary raise" data-raise>調高上限</button>' : ''}</div>`;
   const isHost = m.kind === 'host';
   const who = isHost ? (m.pasted ? '主持人（貼上別的 AI 寫的）' : '主持人') : m.from;
   return `<div class="msg ${m.kind}${m.pasted ? ' pasted' : ''}" data-msg="${m.id}"${isHost ? '' : ` data-from="${esc(m.from)}"`}>

@@ -201,8 +201,9 @@ const routes = {
   'POST /api/participants/mute': async (b) => { meeting.setMuted(b.id || b.name, Boolean(b.muted)); return { ok: true }; },
   'POST /api/send': async (b) => {
     meeting.assertCanAsk(b.text);
+    const order = meeting.speakingOrder(b.text);
     runInBackground(meeting.send(b));
-    return { ok: true };
+    return { ok: true, order };
   },
   'POST /api/desk': async (b) => {
     if (['argue', 'rewrite', 'ask'].includes(b.act)) {
@@ -217,13 +218,21 @@ const routes = {
   'POST /api/pair': async (b) => {
     const { pair } = meeting;
     const acts = {
-      start: async () => { await pair.start(b); pair.go(); },
+      start: async () => {
+        if (b.by !== 'user') pair.assertPlanned(b);
+        await pair.start(b);
+        pair.go();
+      },
       agree: () => { pair.agree(Array.isArray(b.scope) ? b.scope : []); pair.go(); },
       continue: () => pair.continue(),
       handOver: () => pair.handOver(),
       skip: () => pair.skip(),
       undo: () => pair.undo(),
-      finish: () => pair.finish({ summary: b.summary }),
+      test: () => pair.test(b),
+      finish: () => {
+        if (b.by !== 'user') pair.assertReviewed(b);
+        pair.finish(b);
+      },
     };
     if (!Object.hasOwn(acts, b.act)) throw new Error('不認得的動作');
     meeting.runner.setLimits({ roundTokens: b.roundTokens, meetingTokens: b.meetingTokens });
@@ -296,6 +305,8 @@ const server = http.createServer(async (req, res) => {
     try {
       if (url.pathname !== '/api/summary') await enginesReady;
       const body = req.method === 'POST' ? await readBody(req) : {};
+      // 瀏覽器送出的請求一定帶 Origin；沒有的是指令送的，不能自稱是使用者按的
+      if (body.by === 'user' && !req.headers.origin) delete body.by;
       sendJson(res, 200, await handler(body, url.searchParams));
     } catch (e) {
       sendJson(res, 400, { error: e.message });

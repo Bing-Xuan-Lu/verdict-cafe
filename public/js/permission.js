@@ -26,6 +26,7 @@ const HOST_WILL = {
   read: '專案裡的資料夾它可以放行，其他的會在對話裡問你。',
   write: '要寫進專案的，它會先拒絕，請 AI 改寫到會議室的資料夾；你講過要寫進專案才放行。',
   change: '它不會自己放行，會在對話裡問你。',
+  unattended: '這次說好放著跑，它會先拒絕，讓 AI 換個做法，結束時再告訴你。',
 };
 
 /**
@@ -37,7 +38,7 @@ function permHandler(r) {
   if (r.askUser) return { left: 0, text: '這個要你決定，主持的 AI 不會代按。在這裡按，或在對話裡回答都可以。沒有時限，沒決定之前會停在這裡。' };
   if (!r.hostAt) return { left: 0, text: '等你按。沒有時限，不會自動放行，沒按之前會停在這裡。' };
   const left = Math.max(0, r.hostAt - Date.now());
-  const will = HOST_WILL[r.kind] || HOST_WILL.change;
+  const will = HOST_WILL[r.kind] || (state.pair?.unattended ? HOST_WILL.unattended : HOST_WILL.change);
   if (left) return { left, text: `你可以現在按。時間到還沒按，換主持的 AI 來處理：${will}` };
   return { left, text: `時間到，換主持的 AI 處理：${will}你還是可以直接按。` };
 }
@@ -78,7 +79,7 @@ function renderPermission() {
   $('permSession').textContent = change ? '允許，這次 Pair 改這個檔都不再問' : isWrite ? '允許，這場會議寫到這個資料夾都不再問' : '允許，這場會議都不再問';
   $('permMore').textContent = [
     isWrite && r.exists ? '覆寫前會把舊版備份到會議室的 data/backups。' : '',
-    change?.note || '',
+    r.nameNote ? `檔名沒有照舊單元取。${r.nameNote}。` : change?.note || '',
     list.length > 1 ? `後面還有 ${list.length - 1} 個申請。` : '',
   ].filter(Boolean).join('');
   if (!dlg.open) dlg.showModal();

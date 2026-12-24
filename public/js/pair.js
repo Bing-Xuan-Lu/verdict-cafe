@@ -16,6 +16,7 @@ function pairStatus(pair) {
   if (pair.paused) return pair.paused;
   if (pair.phase === 'agree') return '等你決定可以改哪些檔';
   if (pair.phase === 'host') return `${pairStepName(pair)}，輪到你改檔。改好存檔後按「我改好了」`;
+  if (pair.phase === 'finished' && pair.tests.length) return pair.tests.every((x) => x.result === 'pass') ? '驗收表每一條都測過了，結果看卡片。沒問題就按「結束 Pair」；還要改就直接打字' : '測完了，還有不通過或沒驗的，看卡片。還要改就直接打字，或按「結束 Pair」';
   if (pair.phase === 'finished') return 'AI 說目標達成了。請你跑測試，沒問題就按「結束 Pair」；還要改就直接打字';
   return '準備中';
 }
@@ -25,7 +26,9 @@ function pairStatus(pair) {
  */
 function pairScopeHtml(pair) {
   const why = pair.proposal.filter((x) => x.why).map((x) => `<li><code>${esc(x.path)}</code> ${esc(x.why)}</li>`).join('');
+  const names = pair.proposal.filter((x) => x.nameNote).map((x) => `<li><code>${esc(x.path)}</code> ${esc(x.nameNote)}</li>`).join('');
   return `<h2>這次可以改哪些檔？</h2>
+    ${names ? `<p><strong>這幾支新檔的名字請你看一下，不對就在下面的清單改：</strong></p><ul>${names}</ul>` : ''}
     <p>一行一個檔案或資料夾，可以自己增減；同一行寫好幾個要用頓號或逗號隔開，檔名有空白就用引號包起來。範圍外的檔要改時會再問你；密碼檔和 .git 一律不能改。</p>
     <textarea id="pairScope" rows="${Math.min(8, Math.max(3, pair.proposal.length + 1))}" aria-label="可以改的檔案或資料夾" spellcheck="false">${esc(pair.proposal.map((x) => x.path).join('\n'))}</textarea>
     ${why ? `<details><summary>AI 為什麼列這些</summary><ul>${why}</ul></details>` : ''}`;
@@ -45,6 +48,18 @@ function pairTurn({ step, phase }) {
   const navigator = pairWho(step.navigator);
   if (phase === 'review') return `${driver} 改好了，${navigator} 檢查`;
   return `${driver} ${step.rejects ? '照意見重改' : '改檔'}，${navigator} 等著檢查`;
+}
+
+/**
+ * 驗收表：每一條測了沒、實際看到什麼
+ * @param {object} pair
+ */
+function pairTestsHtml({ tests, tester }) {
+  if (!tests.length) return '';
+  const names = { pass: '通過', fail: '不通過', none: '沒驗' };
+  const count = (result) => tests.filter((x) => x.result === result).length;
+  return `<details class="pair-tests" data-keep="tests"><summary>怎樣算過關${tester ? `（@${esc(tester)} 測）` : ''}：通過 ${count('pass')}、不通過 ${count('fail')}、沒驗 ${count('none')}</summary>
+    <ul>${tests.map((x) => `<li class="${x.result}"><b>${names[x.result]}</b> ${esc(x.kind)}：${withCode(x.act)}<br>應該看到：${withCode(x.expect)}${x.saw ? `<br>結果：${withCode(x.saw)}` : ''}</li>`).join('')}</ul></details>`;
 }
 
 /**
@@ -173,6 +188,7 @@ function pairActsHtml(pair) {
     pair.phase === 'host' && !pair.paused ? button('handOver', '我改好了', true) : '',
     pair.undo ? button('undo', `還原第 ${pair.undo} 步`) : '',
     pair.step ? button('skip', '跳過這一步') : '',
+    pair.tester && pair.phase === 'finished' ? button('test', '重新測試') : '',
     button('finish', pair.phase === 'agree' ? '取消' : '結束 Pair', pair.phase === 'finished'),
   ].join('');
 }
@@ -216,10 +232,10 @@ function renderPair() {
   $('pairTip').hidden = $('pairBtn').hidden;
   card.hidden = !pair || $('messages').hidden;
   if (!pair) return;
-  const stage = { agree: '', finished: '做完了', scope: '正在找要改哪些檔' }[pair.phase] ?? (pair.step ? '' : '正在想下一步');
+  const stage = { agree: '', finished: '做完了', scope: '正在找要改哪些檔', test: '正在開頁面測' }[pair.phase] ?? (pair.step ? '' : '正在想下一步');
   keepOpen(card, () => setHtml(card, `<div class="pair-main"><details class="pair-goal" data-keep="goal"><summary>${esc(pair.goal)}</summary></details>
     ${pair.phase === 'agree' ? pairScopeHtml(pair) : ''}${stage ? `<p class="pair-stage">${stage}</p>` : ''}
-    ${pair.paused ? `<p class="pair-paused">${esc(pair.paused)}</p>` : ''}${pairPlanHtml(pair)}
+    ${pair.paused ? `<p class="pair-paused">${esc(pair.paused)}</p>` : ''}${pairPlanHtml(pair)}${pairTestsHtml(pair)}
     ${state.handover ? `<details class="pair-handover" data-keep="handover"><summary>交接單（${esc(state.handover.by)} 寫的，${timeOf(state.handover.time)}）</summary><p>${esc(state.handover.text)}</p></details>` : ''}</div>
     <div class="pair-acts">${pairActsHtml(pair)}${pairNotesHtml(pair)}</div>`)) && celebrateStep(pair);
 }
@@ -281,7 +297,7 @@ $('pairForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   try {
     await flushSettings();
-    await pairSend({ act: 'start', goal: $('pairGoal').value, driver: $('pairDriver').value, navigator: $('pairNavigator').value, swap: $('pairSwap').checked });
+    await pairSend({ act: 'start', by: 'user', goal: $('pairGoal').value, driver: $('pairDriver').value, navigator: $('pairNavigator').value, swap: $('pairSwap').checked });
     $('pairDlg').close();
     $('pairGoal').value = '';
     showView('talk');
@@ -296,7 +312,7 @@ $('pairCard').addEventListener('click', async (e) => {
   const scope = act === 'agree' ? $('pairScope').value.split('\n') : undefined;
   try {
     if (act === 'continue' && overMeeting()) raiseLimits();
-    await pairSend({ act, scope });
+    await pairSend({ act, scope, by: 'user' });
     pickedLimits = null;
   } catch (err) { showError(err); }
 });
