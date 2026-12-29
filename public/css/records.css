@@ -180,6 +180,9 @@
   min-width: 4.5rem;
   font-size: 1.0625rem;
 }
+.rec-work {
+  min-width: 14rem;
+}
 .rec-empty {
   margin: 3.5rem auto;
   max-width: 32rem;

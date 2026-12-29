@@ -63,7 +63,7 @@ test('需求檔太大只列路徑，要 AI 自己讀', () => {
 
 test('有人提過意見還沒回，會點名要回', () => {
   const messages = [said('1', 'beta', '【意見 O1 @alpha】漏了登出')];
-  assert.match(buildTurnPrompt(ctx(person('alpha'), { messages })).prompt, /你沒回：O1/);
+  assert.match(buildTurnPrompt(ctx(person('alpha'), { messages })).prompt, /你沒回.*\n- O1（@beta 提的）：漏了登出/);
 });
 
 test('結案說明：有原始需求才要求對照，沒回的意見與決議桌都會帶進去', () => {

@@ -5,6 +5,7 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 const { fakeProvider, openMeeting, untilIdle } = require('./helpers/fakes');
 const { readNavigator } = require('../lib/meeting/pair-prompt');
+const { computeKpi } = require('../lib/meeting/kpi');
 
 const next = (task) => `【下一步】${task}\n【做完的樣子】看得到 ${task}`;
 const edit = (from, to, file = 'a.js') => `<<<EDIT ${file}>>>\n${from}\n<<<TO>>>\n${to}\n<<<END>>>`;
@@ -76,7 +77,7 @@ test('做錯會退回，Driver 收到意見；退回 3 次就停，等主持人'
   const r = room(t, { n: [SCOPE, next('改成 v9'), no, no, no, '【全部做完】'], d: [edit('v0', 'v1'), edit('v1', 'v2'), edit('v2', 'v3'), edit('v3', 'v9')] });
   await begin(r);
   assert.match(r.drv.calls[1].prompt, /【意見 O1 @甲】不是 v9/);
-  assert.match(r.drv.calls[1].prompt, /還沒回應的意見：O1/);
+  assert.match(r.drv.calls[1].prompt, /還沒回應的意見.*\n- O1（@乙 提的）：/);
   assert.match(r.pair.view().paused, /退回 3 次/);
   assert.equal(r.read(), 'v3\n');
   await r.meeting.send({ ...ASK, text: '直接寫 v9' });
@@ -383,9 +384,16 @@ test('AI 收尾前要有靜態檢查結果、旁邊的人也看過；缺了要�
   assert.deepEqual(r.meeting.speakingOrder('@丙 看一下 a.js'), ['丙']);
   await r.meeting.send({ ...ASK, text: '@丙 看一下 a.js' });
   assert.equal(r.pair.view().phase, 'finished');
-  r.pair.assertReviewed({ checked: 'eslint 查 1 支，0 條' });
-  r.pair.finish({ checked: 'eslint 查 1 支，0 條' });
+  const checked = 'eslint 查 1 支，0 條';
+  assert.throws(() => r.pair.assertReviewed({ checked }), /還沒有結果：\n- O1（@丙 對 @甲）：少了說明/);
+  assert.throws(() => r.pair.assertReviewed({ checked, reason: '額度用完' }), /不能用 reason 跳過/);
+  assert.throws(() => r.pair.assertReviewed({ checked, replies: ['O1｜不採納｜不用'] }), /要寫理由/);
+  assert.throws(() => r.pair.assertReviewed({ checked, replies: ['O9｜採納｜已經補上說明'] }), /找不到這條意見/);
+  const replies = ['O1｜不採納｜這支檔不用寫說明'];
+  r.pair.assertReviewed({ checked, replies });
+  r.pair.finish({ checked, replies });
   assert.match(r.meeting.messages.at(-1).text, /靜態檢查：eslint 查 1 支，0 條/);
+  assert.equal(computeKpi(r.meeting.messages).unanswered.length, 0);
 });
 
 test('新檔名沒照舊單元：先退回並列出既有名字，再寫一次才問主持人；清單上也標出來', async (t) => {
@@ -414,4 +422,19 @@ test('新檔名沒照舊單元：先退回並列出既有名字，再寫一次�
   await untilIdle(r.meeting);
   assert.equal(fs.existsSync(path.join(r.dir, 'admin/swap/del_.php')), true);
   assert.equal(fs.existsSync(path.join(r.dir, 'admin/swap/list.php')), true);
+});
+
+test('旁邊的人可以個別留到後面看，其他檢查照樣要做；用原因跳過時會列出沒做的', async (t) => {
+  const r = room(t, { n: [SCOPE, next('改成 v1'), '【全部做完】好了'], d: [edit('v0', 'v1')] });
+  r.meeting.addParticipant({ dir: r.dir, name: '丙', engine: 'd', role: '查', muted: true });
+  await begin(r);
+  const later = ['@丙｜整件的最後一段'];
+  assert.throws(() => r.pair.assertReviewed({ later }), (e) => /沒有靜態檢查的結果/.test(e.message) && !/@丙/.test(e.message));
+  assert.throws(() => r.pair.assertReviewed({ later: ['@乙｜最後'] }), /不是在旁邊看的人/);
+  assert.throws(() => r.pair.assertReviewed({ later: ['@丙'] }), /要寫留到哪一段看/);
+  r.pair.assertReviewed({ later, checked: 'eslint 查 1 支，0 條' });
+  r.pair.finish({ later, reason: '額度用完' });
+  const said = r.meeting.messages.at(-1).text;
+  assert.match(said, /還沒看的人：@丙，留到整件的最後一段/);
+  assert.match(said, /因此沒做的：\n- 這些檔沒有靜態檢查的結果：a\.js/);
 });

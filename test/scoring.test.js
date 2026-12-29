@@ -265,3 +265,33 @@ test('無證據寫法變體不虛高，但有實質內容或檔案:行號算有�
   assert.equal(stats.claims, cases.length);
   assert.equal(stats.evidencedClaims, cases.filter(([, ok]) => ok).length);
 });
+
+test('做 Pair 的人照職責計分：改檔看退回、檢查看採納、測試看結果', () => {
+  const messages = [
+    msg('主持人', '開始', 'host'),
+    msg('寫', '改好了'),
+    msg('看', '【意見 O1 @寫】少了檢查\n【意見 O2 @寫】名稱不對'),
+    msg('寫', '【回應 O1：採納】補上\n【回應 O2：不採納】照舊單元的名稱'),
+    msg('旁', '看過了，沒有問題'),
+    msg('測', '測完了'),
+  ];
+  const row = (result) => ({ result });
+  const segments = [{ steps: [{ driver: '寫', rejects: 1 }, { driver: '寫', rejects: 0 }, { driver: '寫', rejects: 0 }, { driver: '寫', rejects: 0 }], tests: [row('pass'), row('none')], tester: '測', caught: 1 }];
+  const match = collectMatch({ messages, participants: ['寫', '看', '旁', '測'].map((x) => seat(x, { roleName: x })), startedAt: 1, endedAt: 2, segments });
+  const rated = Object.fromEntries(match.players.map((p) => [p.name, scoreStats(p.stats)]));
+  assert.deepEqual(['寫', '看', '旁', '測'].map((x) => rated[x].duty), ['write', 'check', 'check', 'test']);
+  assert.equal(rated['寫'].parts.work, 60);
+  assert.equal(rated['看'].parts.work, 40);
+  assert.equal(rated['測'].parts.work, 40);
+  assert.equal(rated['旁'].score, null);
+  const ranked = rankPlayers([match]);
+  const beside = ranked.find((x) => x.name === '旁');
+  assert.deepEqual([beside.matches, beside.scored, beside.avgScore, beside.pr], [1, 0, null, 0]);
+  assert.deepEqual(ranked.find((x) => x.name === '寫').work, { steps: 4, rejects: 1, made: 0, accepted: 0, tested: 0, settled: 0, caught: 0 });
+});
+
+test('沒有 Pair 的會議照原本的方式計分', () => {
+  const match = collectMatch({ messages: [msg('主持人', '開始', 'host'), msg('後端', '好')], participants: [seat('後端')], startedAt: 1, endedAt: 2 });
+  assert.equal(match.players[0].stats.pair, null);
+  assert.equal(scoreStats(match.players[0].stats).duty, 'meet');
+});
