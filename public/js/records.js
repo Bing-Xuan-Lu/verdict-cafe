@@ -17,7 +17,7 @@ const SCORE_ITEMS = [
 /** 做 Pair 的人只看職責做得如何，取代開會的前三項 */
 const DUTY_ITEMS = {
   write: ['改檔', '改檔品質', ({ pair }) => `改了 ${pair.steps} 步，被退回 ${pair.rejects} 次`],
-  check: ['檢查', '意見有用', (s) => (s.objectionsMade ? `提了 ${s.objectionsMade} 條意見，被採納 ${s.objectionsAccepted} 條` : '這場沒有挑出問題，看不出好壞，不計分')],
+  check: ['檢查', '意見有用', (s) => (s.objectionsMade ? `提了 ${s.objectionsMade} 條意見，被採納 ${s.objectionsAccepted} 條` : '這場沒有挑出問題')],
   test: ['測試', '測試有結果', ({ pair }) => `${pair.tested} 條要測，${pair.settled} 條有結果，抓到 ${pair.caught} 個問題`],
 };
 const MEETING_KEYS = ['adoption', 'evidence', 'review'];
@@ -32,7 +32,15 @@ const PENALTY_ITEMS = [
   ['argue', '再討論一輪', '你在決議桌要他們針對同一件事再談一次'],
   ['reopen', '撤回決定', '已經選了他的做法，後來又按「撤回決定，重新討論」'],
   ['overrule', '你自己決定', '大家提的做法都沒選，你自己寫了決定'],
+  ['reject', '你說第一頁不對', '你看了第一頁說不對，改檔、檢查、測試的人都扣'],
+  ['shrink', '沒問你就延後或縮小', '結束時有要求被延後或縮小，你沒有同意過，那場的每一位都扣'],
 ];
+/** 不列入平均的場次，各是什麼原因 */
+const SKIP_NAMES = {
+  old: ['以前的算法', '這場是用以前的算法算的，沒有記錄你滿不滿意，分數只供參考，不列入排名。'],
+  unseen: ['還沒給你看', '這場做了畫面，你還沒看過第一頁。看過說可以或不對之後，才列入排名。'],
+  blank: ['沒挑出問題，看不出好壞', ''],
+};
 
 /** 每一項為什麼拿這個分數，用那一場實際發生的次數說明 */
 const SCORE_FACTS = {
@@ -47,7 +55,6 @@ const SCORE_FACTS = {
     return useful ? `有用的意見 ${useful} 個，平均每個花 ${fmtTokens(s.tokens / useful)}` : '沒有做法被採用，也沒有挑錯被接受';
   },
 };
-const PENALTY_COUNTS = { argue: 'argued', reopen: 'reopened', overrule: 'overruled' };
 
 /**
  * @param {number|null} rate
@@ -91,7 +98,7 @@ function ensureRecordsDialog() {
     <div class="rec-head">
       <div>
         <h2 id="recordsTitle">戰績榜</h2>
-        <p class="rec-disclaimer">看哪個角色做得好，下次知道該找誰。改檔的看被退回幾次，檢查的看意見被採納幾條，測試的看抓到幾個問題。會議室自動統計，AI 沒照格式寫的意見算不到。</p>
+        <p class="rec-disclaimer">看哪個角色做得好，下次知道該找誰。改檔的看被退回幾次，檢查的看意見被採納幾條，測試的看抓到幾個問題；你說做得不對，他們都扣分。會議室自動統計，AI 沒照格式寫的意見算不到。</p>
       </div>
       <div class="rec-by" role="group" aria-label="歸戶方式">
         <button type="button" data-rby="role" aria-pressed="true">看角色</button>
@@ -177,9 +184,9 @@ function recordsTable(headers, rows) {
 /**
  * 一場的分數：五項各拿幾分、為什麼，以及扣分
  * @param {object} session
- * @param {{weights: Record<string, number>, penalties: Record<string, number>}} scoring
+ * @param {{weights: Record<string, number>}} scoring
  */
-function sessionHtml(session, { weights, penalties }) {
+function sessionHtml(session, { weights }) {
   const duty = DUTY_ITEMS[session.duty];
   const items = duty
     ? [['work', duty[1], MEETING_KEYS.reduce((n, key) => n + weights[key], 0), duty[2]], ...SCORE_ITEMS.filter(([key]) => !MEETING_KEYS.includes(key)).map(([key, name]) => [key, name, weights[key], SCORE_FACTS[key]])]
@@ -187,11 +194,12 @@ function sessionHtml(session, { weights, penalties }) {
   const parts = items.map(([key, name, full, fact]) => {
     return `<li><b>${name}</b><span class="rec-bar" aria-hidden="true"><i style="width:${full ? Math.round(session.parts[key] * 100 / full) : 0}%"></i></span><span class="rec-got">${session.parts[key]} / ${full} 分</span><small>${fact(session.stats, session.duty)}</small></li>`;
   });
-  const lost = PENALTY_ITEMS.map(([key, name]) => [name, session.stats[PENALTY_COUNTS[key]], penalties[key]]).filter(([, count, each]) => count && each)
-    .map(([name, count, each]) => `${name} ${count} 次，扣 ${count * each} 分`);
+  const names = Object.fromEntries(PENALTY_ITEMS);
+  const lost = session.deductions.map((x) => `${names[x.key]} ${x.count} 次，扣 ${x.points} 分`);
+  const why = SKIP_NAMES[session.unranked]?.[1];
   return `<section class="rec-session"><h4>${esc(session.topic || '（未設定議題）')}</h4>
     <p>${new Date(session.at).toLocaleDateString('zh-TW')}${duty ? `｜${duty[0]}` : ''}｜這場 <b>${session.score === null ? '不計分' : `${session.score} 分`}</b></p>
-    ${session.score === null ? `<p class="rec-note">${duty[2](session.stats)}</p>` : `<ul>${parts.join('')}</ul>`}${lost.length ? `<p class="rec-lost">扣分：${lost.join('；')}</p>` : ''}</section>`;
+    ${why ? `<p class="rec-note">${why}</p>` : ''}${session.score === null ? `<p class="rec-note">${duty[2](session.stats)}，看不出好壞，不計分</p>` : `<ul>${parts.join('')}</ul>`}${lost.length ? `<p class="rec-lost">扣分：${lost.join('；')}</p>` : ''}</section>`;
 }
 
 /**
@@ -208,6 +216,14 @@ function workText({ work, claims, adopted }) {
 }
 
 /**
+ * 有幾場沒算進平均分、為什麼
+ * @param {{old: number, unseen: number, blank: number}} skipped
+ */
+function skippedText(skipped) {
+  return Object.entries(SKIP_NAMES).filter(([key]) => skipped[key]).map(([key, [name]]) => `<span class="rec-sub">${skipped[key]} 場${name}</span>`).join('');
+}
+
+/**
  * 總排名的表格，點名稱展開每一場
  * @param {object[]} items
  * @param {boolean} numbered 計分不到 2 場的不給名次
@@ -219,8 +235,8 @@ function standingsTable(items, numbered) {
     const cells = [
       ...(numbered ? [String(i + 1)] : []),
       `<button type="button" class="rec-open" data-ropen aria-expanded="false">${rowLabel(r)}</button>`,
-      `<b>${r.avgScore ?? '—'}</b>`,
-      `${r.matches} 場${r.scored < r.matches ? `<span class="rec-sub">${r.matches - r.scored} 場不計分</span>` : ''}`,
+      `<b>${r.avgScore ?? '還沒有'}</b>${r.oldAvg === null ? '' : `<span class="rec-sub">以前的算法 ${r.oldAvg}</span>`}`,
+      `${r.matches} 場${skippedText(r.skipped)}`,
       `<div class="rec-work">${workText(r)}</div>`,
     ];
     const detail = scoring && r.sessions ? r.sessions.map((s) => sessionHtml(s, scoring)).join('') : '<p class="rec-note">會議室關掉重開之後，這裡才會列出每一場的分數。</p>';
@@ -241,9 +257,9 @@ function renderLeaderboardTab() {
 
   if (recordsTab === 'total') {
     const { ranked, single } = splitStandings(items);
-    return summary + '<p class="rec-note">每場會議給 0～100 分，照平均分排名次。沒有挑出問題的檢查看不出好壞，那一場不計分。點名稱可以看每一場拿幾分、為什麼；想改算法，到「怎麼計分」。</p>'
+    return summary + '<p class="rec-note">每場會議給 0～100 分，照平均分排名次。你說第一頁不對、或 AI 沒問你就延後或縮小要求，那一場會扣分；做了畫面還沒給你看過的先不列入。以前的場次沒有記錄你滿不滿意，分數只供參考，名次從新的場次開始排。點名稱可以看每一場拿幾分、為什麼；想改算法，到「怎麼計分」。</p>'
       + (ranked.length ? standingsTable(ranked, true) : '')
-      + (single.length ? `<h3 class="rec-single">場次太少，先參考</h3><p class="rec-note">有計分的不到 2 場，分數還不準，所以不排名次。</p>${standingsTable(single, false)}` : '');
+      + (single.length ? `<h3 class="rec-single">場次太少，先參考</h3><p class="rec-note">用新算法計分的不到 2 場，還不準，所以不排名次。</p>${standingsTable(single, false)}` : '');
   }
 
   if (recordsTab === 'adopted') {
@@ -309,7 +325,7 @@ function renderScoringTab() {
       <p class="rec-note">「意見被採用」「講話有證據」「會互相挑錯」這三項是看開會的。做 Pair 的人把這三項的分數合成一項，照職責看：</p>
       <dl class="rec-terms">
         <dt>改檔的人</dt><dd>被退回的次數越少越高分。</dd>
-        <dt>檢查的人</dt><dd>意見被採納的比例越高、條數越多越高分，採納 2 條就滿。沒有挑出問題的場次不計分。</dd>
+        <dt>檢查的人</dt><dd>意見被採納的比例越高、條數越多越高分，採納 2 條就滿。沒有挑出問題的場次不計分；但你看了說不對，就是他漏看，這一項算 0 分。</dd>
         <dt>測試的人</dt><dd>七成看驗收表有幾條測出結果，三成看抓到幾個問題，抓到 2 個就滿。</dd>
       </dl>
     </section>

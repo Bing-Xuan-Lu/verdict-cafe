@@ -65,6 +65,7 @@ function render() {
   renderAccess();
   renderPermission();
   renderPair();
+  renderLook();
   renderMessages();
   renderDeskView();
   const used = fmtUsage(state.usage);

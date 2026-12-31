@@ -162,7 +162,11 @@ const routes = {
   'GET /api/wait': async (b, query) => waitForRound(query),
   'POST /api/handover': async (b) => { meeting.setHandover(b); return { ok: true }; },
   'POST /api/topic': async (b) => { meeting.setTopic(b.topic); return { ok: true }; },
-  'POST /api/requirements': async (b) => { meeting.setRequirements(b.files); return { ok: true }; },
+  'POST /api/requirements': async (b) => {
+    if (b.by === 'user') meeting.setRequirements(b.files);
+    else meeting.setSource(b);
+    return { ok: true, asks: meeting.asks };
+  },
   'POST /api/participants': async (b) => {
     const seat = castRole(b, roles.list());
     const { engine, note, ...chosen } = pickEngine(b, seat.roleName);
@@ -201,6 +205,7 @@ const routes = {
   'POST /api/participants/mute': async (b) => { meeting.setMuted(b.id || b.name, Boolean(b.muted)); return { ok: true }; },
   'POST /api/send': async (b) => {
     meeting.assertCanAsk(b.text);
+    if (b.by !== 'user' && !meeting.pair.active) meeting.assertSource();
     const order = meeting.speakingOrder(b.text);
     runInBackground(meeting.send(b));
     return { ok: true, order };
@@ -219,7 +224,10 @@ const routes = {
     const { pair } = meeting;
     const acts = {
       start: async () => {
-        if (b.by !== 'user') pair.assertPlanned(b);
+        if (b.by !== 'user') {
+          meeting.assertSource();
+          pair.assertPlanned(b);
+        }
         await pair.start(b);
         pair.go();
       },
@@ -229,6 +237,7 @@ const routes = {
       skip: () => pair.skip(),
       undo: () => pair.undo(),
       test: () => pair.test(b),
+      look: () => pair.answerLook(b),
       finish: () => {
         if (b.by !== 'user') pair.assertReviewed(b);
         pair.finish(b);
@@ -271,7 +280,8 @@ const routes = {
   'POST /api/clear': async () => { meeting.clear(); return { ok: true }; },
   'POST /api/end': async (b) => {
     meeting.assertCanEnd();
-    runInBackground(meeting.end(b.cleanup !== false, b.byAi === true));
+    const fates = b.by === 'user' ? null : meeting.readResults(b.results);
+    runInBackground(meeting.end(b.cleanup !== false, b.byAi === true, fates));
     return { ok: true };
   },
 };
@@ -297,6 +307,17 @@ const server = http.createServer(async (req, res) => {
     const name = encodeURIComponent(meeting.exportName());
     res.writeHead(200, { 'Content-Type': 'text/markdown; charset=utf-8', 'Content-Disposition': `attachment; filename*=UTF-8''${name}` });
     res.end(meeting.toMarkdown());
+    return;
+  }
+
+  if (url.pathname === '/api/look') {
+    const file = meeting.pair.pictures().find((x) => path.basename(x) === url.searchParams.get('file'));
+    if (!file || !fs.existsSync(file)) {
+      sendJson(res, 404, { error: '找不到這張並排圖' });
+      return;
+    }
+    res.writeHead(200, { 'Content-Type': 'image/png' });
+    fs.createReadStream(file).pipe(res);
     return;
   }
 

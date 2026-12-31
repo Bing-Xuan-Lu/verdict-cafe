@@ -16,6 +16,7 @@ function tempDir(t) {
 function sampleMatch(matchId, topic = '測試', adopted = 1) {
   return {
     matchId,
+    rules: 2,
     topic,
     startedAt: matchId,
     endedAt: matchId + 1000,

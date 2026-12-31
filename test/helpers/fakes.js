@@ -2,6 +2,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { Meeting } = require('../../lib/meeting/meeting');
+const { Records } = require('../../lib/infra/records');
 const { createRegistry } = require('../../lib/providers');
 const { normalizeScoring } = require('../../lib/meeting/scoring');
 
@@ -43,7 +44,8 @@ function openMeeting(t, providers) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'meet-test-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const history = { records: [], addHistory(r) { this.records.push(r); }, saveReplay() {} };
-  const records = { saved: [], steps: [], saveMatch(m) { this.saved.push(m); }, savePairStep(s) { this.steps.push(s); }, readScoring: () => normalizeScoring() };
+  const records = new Records({ dir: path.join(root, 'records') });
+  Object.assign(records, { saved: [], steps: [], saveMatch(m) { this.saved.push(m); }, savePairStep(s) { this.steps.push(s); }, readScoring: () => normalizeScoring() });
   const meeting = new Meeting(() => {}, {
     providers: createRegistry(providers), history, records,
     slots: { withSlot: (job) => job(), MAX_SPEAKING: 5 },

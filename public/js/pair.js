@@ -51,6 +51,28 @@ function pairTurn({ step, phase }) {
 }
 
 /**
+ * 並排圖在會議室網頁上的位置
+ * @param {string} file
+ */
+const lookUrl = (file) => `/api/look?file=${encodeURIComponent(file.split(/[\\/]/).at(-1))}`;
+
+/** 第一頁做好時請使用者看，按了才會做其他頁 */
+function renderLook() {
+  const { look } = state;
+  const card = $('lookCard');
+  card.hidden = !look;
+  if (!look) return;
+  const pictures = look.pictures.map((x) => `<a href="${lookUrl(x)}" target="_blank"><img src="${lookUrl(x)}" alt="左邊是現在的網站，右邊是你給的原稿"></a>`).join('');
+  setHtml(card, `${pictures}<div>
+    <h2>${look.words ? '你說第一頁不對，等 AI 改好再看' : '第一頁做好了，請你看'}</h2>
+    <p>${pictures ? '左邊是現在的網站，右邊是你給的原稿，點圖可以放大。' : '這次沒有並排圖，請直接開那一頁看。'}你說可以，AI 才會做其他頁。</p>
+    ${look.words ? `<p>你說的：${esc(look.words)}</p>` : ''}
+    <label for="lookWords">哪裡不對</label><textarea id="lookWords" rows="2" placeholder="例如：選單應該在左邊"></textarea>
+    <div class="look-acts"><button type="button" class="primary" data-look="ok">可以，做其他頁</button><button type="button" data-look="no">不對，照我寫的改</button></div></div>`);
+  for (const button of card.querySelectorAll('[data-look]')) button.disabled = state.running;
+}
+
+/**
  * 驗收表：每一條測了沒、實際看到什麼
  * @param {object} pair
  */
@@ -59,7 +81,7 @@ function pairTestsHtml({ tests, tester }) {
   const names = { pass: '通過', fail: '不通過', none: '沒驗' };
   const count = (result) => tests.filter((x) => x.result === result).length;
   return `<details class="pair-tests" data-keep="tests"><summary>怎樣算過關${tester ? `（@${esc(tester)} 測）` : ''}：通過 ${count('pass')}、不通過 ${count('fail')}、沒驗 ${count('none')}</summary>
-    <ul>${tests.map((x) => `<li class="${x.result}"><b>${names[x.result]}</b> ${esc(x.kind)}：${withCode(x.act)}<br>應該看到：${withCode(x.expect)}${x.saw ? `<br>結果：${withCode(x.saw)}` : ''}</li>`).join('')}</ul></details>`;
+    <ul>${tests.map((x) => `<li class="${x.result}"><b>${names[x.result]}</b> ${esc(x.kind)}：${withCode(x.act)}<br>應該看到：${withCode(x.expect)}${x.saw ? `<br>結果：${withCode(x.saw)}` : ''}${x.compare ? `<br><a href="${lookUrl(x.compare)}" target="_blank">看並排圖</a>` : ''}</li>`).join('')}</ul></details>`;
 }
 
 /**
@@ -289,6 +311,10 @@ function notePairWho() {
   $('pairForm').querySelector('.primary').disabled = Boolean(wrong);
 }
 
+$('lookCard').addEventListener('click', (e) => {
+  const answer = e.target.closest('[data-look]')?.dataset.look;
+  if (answer) api('/api/pair', { act: 'look', by: 'user', ok: answer === 'ok', words: $('lookWords').value }).catch(showError);
+});
 $('pairBtn').addEventListener('click', () => openPair().catch(showError));
 $('pairDriver').addEventListener('change', notePairWho);
 $('pairNavigator').addEventListener('change', notePairWho);

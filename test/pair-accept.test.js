@@ -7,7 +7,7 @@ const { fakeProvider, openMeeting } = require('./helpers/fakes');
 const { readAccept, readMarks, readTested, readTests, testsToRepeat, whyNoProof } = require('../lib/meeting/pair-test');
 const { runPage, pageFiles } = require('../lib/infra/page-run');
 
-const REST = ['沒資料｜不適用｜只有一支檔', '兩筆以上｜不適用｜只有一支檔', '亂填｜不適用｜沒有欄位', '沒權限｜不適用｜沒有登入', '手機寬度｜不適用｜沒有版面'];
+const REST = ['沒資料｜不適用｜只有一支檔', '兩筆以上｜不適用｜只有一支檔', '亂填｜不適用｜沒有欄位', '沒權限｜不適用｜沒有登入', '手機寬度｜不適用｜沒有版面', '版面｜不適用｜沒有提案'];
 const ACCEPT = ['一般｜開 a.html｜看到 v2｜目標', ...REST];
 const next = (task) => `【下一步】${task}\n【做完的樣子】看得到 ${task}`;
 const edit = (from, to) => `<<<EDIT a.html>>>\n${from}\n<<<TO>>>\n${to}\n<<<END>>>`;
@@ -54,7 +54,7 @@ const SCOPE = '【會改】a.html｜主頁';
 
 test('AI 開始 Pair 前要寫好怎樣算過關、由誰測、怎麼開頁面；不開頁面要寫原因', async (t) => {
   const r = room(t, {});
-  assert.throws(() => r.pair.assertPlanned({}), /accept：.*tester：.*browse：.*site：/s);
+  assert.throws(() => r.pair.assertPlanned({}), /accept：.*tester：.*site：/s);
   assert.throws(() => r.pair.assertPlanned({ noPage: '命令列工具' }), /accept：/);
   r.pair.assertPlanned({ noPage: '命令列工具', accept: ['一般｜跑一次｜印出 3｜目標'] });
   r.pair.assertPlanned(r.start);
@@ -64,14 +64,14 @@ test('AI 開始 Pair 前要寫好怎樣算過關、由誰測、怎麼開頁面�
   assert.equal(r.pair.active, false);
 });
 
-test('驗收表六種情況都要想過，應該看到什麼不能寫「正常」', () => {
-  assert.throws(() => readAccept(['一般｜開頁面｜看到 3 筆｜規格 2']), /還缺這些情況：沒資料、兩筆以上、亂填、沒權限、手機寬度/);
+test('驗收表每一種情況都要想過，應該看到什麼不能寫「正常」', () => {
+  assert.throws(() => readAccept(['一般｜開頁面｜看到 3 筆｜規格 2']), /還缺這些情況：沒資料、兩筆以上、亂填、沒權限、手機寬度、版面/);
   for (const x of ['正常顯示', '資料正常顯示出來', '沒有異常', '跟規格一致']) assert.throws(() => readAccept([`一般｜開頁面｜${x}｜規格 2`, ...REST]), new RegExp(`不能只寫「${x}」`));
   assert.deepEqual(readAccept(['一般｜選「A|B」按搜尋｜3 筆｜規格 2', ...REST])[0], { id: 'A1', kind: '一般', act: '選「A|B」按搜尋', expect: '3 筆', basis: '規格 2', skip: '' });
   assert.throws(() => readAccept(['一般｜開頁面｜看到 3 筆', ...REST]), /四格都要寫/);
   assert.throws(() => readAccept(['一般｜不適用｜懶得測', ...REST]), /「一般」不能寫不適用/);
   assert.throws(() => readAccept(['看看有沒有壞', ...REST]), /開頭要寫是哪一種情況/);
-  assert.deepEqual(readAccept(ACCEPT).map((x) => x.id), ['A1', '', '', '', '', '']);
+  assert.deepEqual(readAccept(ACCEPT).map((x) => x.id), ['A1', '', '', '', '', '', '']);
 });
 
 test('寫完自動換人測：不通過回去改，改完重跑上次的操作，每一條都通過才能結束', async (t) => {

@@ -290,6 +290,31 @@ test('做 Pair 的人照職責計分：改檔看退回、檢查看採納、測�
   assert.deepEqual(ranked.find((x) => x.name === '寫').work, { steps: 4, rejects: 1, made: 0, accepted: 0, tested: 0, settled: 0, caught: 0 });
 });
 
+test('使用者的反應算進分數：說不對扣做畫面的人，沒同意就縮小扣每一位；沒看過和舊場次不排名次', () => {
+  const messages = [msg('主持人', '開始', 'host'), msg('寫', '改好了'), msg('看', '沒問題'), msg('旁', '沒問題'), msg('測', '測完了')];
+  const segments = [{ steps: [{ driver: '寫', navigator: '看', rejects: 0 }], tests: [{ result: 'pass' }], tester: '測', caught: 0 }];
+  const collect = (more) => collectMatch({ messages, participants: ['寫', '看', '旁', '測'].map((x) => seat(x, { roleName: x })), startedAt: 1, endedAt: 2, segments, ...more });
+  const scoresOf = (match) => Object.fromEntries(rankPlayers([match]).map((x) => [x.name, x.avgScore]));
+  const plain = scoresOf(collect());
+  assert.deepEqual([plain['看'], plain['旁']], [null, null]);
+
+  const rejected = scoresOf({ ...collect(), look: { made: 1, ok: 1, no: 2 } });
+  assert.equal(rejected['寫'], plain['寫'] - 40);
+  assert.equal(rejected['測'], Math.round((plain['測'] - 40) * 10) / 10);
+  assert.deepEqual([rejected['看'], rejected['旁']], [0, 0]);
+  assert.equal(scoresOf(collect({ shrunk: 2 }))['寫'], plain['寫'] - 20);
+
+  const talk = collectMatch({ messages: [msg('甲', '【待決 D1】題目｜說明\n【主張 D1】做法｜理由：好｜證據：a.js:1')], participants: [seat('甲')], startedAt: 1, endedAt: 2 });
+  assert.equal(scoresOf({ ...talk, look: { made: 1, ok: 0, no: 1 } })['甲'], scoresOf(talk)['甲']);
+
+  const unseen = rankPlayers([{ ...collect(), look: { made: 1, ok: 0, no: 0 } }]).find((x) => x.name === '寫');
+  assert.deepEqual([unseen.scored, unseen.avgScore, unseen.oldAvg, unseen.skipped.unseen, unseen.sessions[0].unranked], [0, null, null, 1, 'unseen']);
+  const { rules, ...before } = collect();
+  const old = rankPlayers([before]).find((x) => x.name === '寫');
+  assert.ok(rules);
+  assert.deepEqual([old.scored, old.avgScore, old.oldAvg, old.skipped.old], [0, null, plain['寫'], 1]);
+});
+
 test('沒有 Pair 的會議照原本的方式計分', () => {
   const match = collectMatch({ messages: [msg('主持人', '開始', 'host'), msg('後端', '好')], participants: [seat('後端')], startedAt: 1, endedAt: 2 });
   assert.equal(match.players[0].stats.pair, null);

@@ -54,7 +54,7 @@ async function endMeeting() {
   });
   if (!picked) return;
   await flushSettings();
-  await api('/api/end', { byAi: picked === 'alt' });
+  await api('/api/end', { by: 'user', byAi: picked === 'alt' });
   toast(picked === 'alt' ? 'AI 開始整理決議，寫好會列在對話裡' : '決議檔的位置列在對話最下面', 'info');
   showView('talk');
 }

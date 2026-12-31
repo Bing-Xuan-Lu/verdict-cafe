@@ -36,6 +36,7 @@ flowchart LR
 | [Node.js](https://nodejs.org/) | 18+ | 執行會議室必需；要帶入 agy 舊對話時需要 22.5+ |
 | [Git](https://git-scm.com/) | 任意版 | Clone 專案 |
 | `claude`、`codex`、`agy` | 至少一個 | AI 命令列工具，要先登入。Claude Code 要裝命令列版，只裝 VS Code 擴充套件不夠 |
+| Chrome 或 Edge | 任意版 | 由 AI 主持、要開網頁測試和比對版面時才需要 |
 
 會議室啟動時會實際執行每一家的 CLI，確認跑得起來、也已經登入。跑不起來或沒登入的，選單上會變灰並寫出原因和登入方法；處理好後重新啟動會議室。
 
@@ -152,6 +153,7 @@ AI 答完後，要你決定的事會排在「決議桌」。每一件都寫好�
 | `MEET_COMPACT_AT` | 一般會議中 Claude 的對話約到幾個 token 就自動壓縮，預設 120000 |
 | `MEET_PAIR_RENEW_AT` | Pair 中一位 AI 的對話用到幾個 token 就換新的，預設 120000 |
 | `MEET_ALLOWED_DIRS` | 常駐白名單，資料夾用分號分隔；和畫面上存的清單合併 |
+| `MEET_BROWSER` | 測網頁用的 Chrome 或 Edge 找不到時，指定執行檔的位置 |
 
 ---
 
@@ -183,6 +185,8 @@ verdict-cafe/
 │   │   ├── pair.js          ← Pair 寫程式的流程：下一步、改檔、檢查、換新對話
 │   │   ├── pair-test.js     ← Pair 的驗收表、給測試的人的提問、核對判定有沒有證據
 │   │   ├── pair-prompt.js   ← 組給 Driver 和 Navigator 的提問，讀回他們的結論
+│   │   ├── source.js        ← 使用者的原話與提案：核對出處、結案時逐條寫下落
+│   │   ├── looks.js         ← 網站和提案的並排圖，記住使用者看過哪些版面
 │   │   ├── desk.js          ← 決議桌：整理各方主張、記錄主持人的決定、寫進決議檔
 │   │   ├── kpi.js           ← 審查意見與回應配對、決議檔開頭的「會議成效」表
 │   │   ├── minutes.js       ← 會議紀錄與決議檔內容
@@ -205,6 +209,8 @@ verdict-cafe/
 │       ├── step-diff.js     ← 記下 Pair 每一步改了什麼，用來還原
 │       ├── step-check.js    ← Pair 每一步改完跑靜態檢查
 │       ├── page-run.js      ← Pair 做完後，照測試的人寫的在瀏覽器操作
+│       ├── page-steps.js    ← 開頁面照步驟操作、讀值、截圖的指令
+│       ├── browser.js       ← 找到並控制這台電腦的 Chrome 或 Edge
 │       ├── unit-names.js    ← 新檔案的名字有沒有照同一層的舊單元
 │       ├── slots.js         ← 全部會議室共用的發言名額，滿了就排隊
 │       ├── skill.js         ← 把 skill/ 裡的 Skill 裝進各家 AI

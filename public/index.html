@@ -56,6 +56,7 @@
       <button id="usageTip" type="button" class="tip-btn" data-tip="usage" aria-label="用量怎麼看" hidden>?</button>
     </div>
 
+    <section id="lookCard" class="look-card" aria-label="第一頁做好了，請你看" hidden></section>
     <div class="talk">
       <section id="messages" class="messages"></section>
       <section id="pairCard" class="pair-card" aria-label="Pair 進度" hidden></section>
@@ -277,7 +278,7 @@
 
 <div id="reqBox" class="menu req-box" popover>
   <label for="reqInput">原始需求檔</label>
-  <p>你自己寫的需求檔。AI 會逐條讀完，散會時每一條都要寫出下落；需求沒寫的功能只會列成「AI 提議」。沒有就不用附。</p>
+  <p>你自己寫的需求檔，或你要照著做的提案圖、草稿網頁、網址。AI 會逐條讀完，散會時每一條都要寫出下落；需求沒寫的功能只會列成「AI 提議」。沒有就不用附。</p>
   <textarea id="reqInput" rows="3" placeholder="D:\Project\xxx\需求.md（完整路徑，一行一個）" spellcheck="false"></textarea>
   <span id="reqState" class="field-state" role="status"></span>
 </div>

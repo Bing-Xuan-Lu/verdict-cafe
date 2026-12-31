@@ -100,7 +100,7 @@ const topicField = autoField({
 const reqField = autoField({
   input: $('reqInput'), box: $('reqState'), hint: '點一下別的地方',
   saved: () => (state.requirements || []).map((r) => r.path).join('\n'),
-  send: (files) => api('/api/requirements', { files }),
+  send: (files) => api('/api/requirements', { files, by: 'user' }),
   blocked: () => state.running,
   idle: () => {
     const reqs = state.requirements || [];

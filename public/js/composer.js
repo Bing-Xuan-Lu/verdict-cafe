@@ -9,7 +9,7 @@ async function send() {
   try {
     await flushSettings();
     await api('/api/send', {
-      text,
+      text, by: 'user',
       mode: $('modeSel').value,
       length: $('lengthSel').value,
       rounds: Number($('roundsInput').value) || 1,

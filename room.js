@@ -40,12 +40,13 @@ function option(flag) {
  * @param {{total: number, messages: object[], pending: object[]}} round
  */
 async function briefRound({ total, messages, pending }) {
-  const { pair, tokens } = await call('/api/summary');
+  const { pair, tokens, look } = await call('/api/summary');
   const clip = (text) => (text.length > 300 ? `${text.slice(0, 300)}…` : text);
   const errors = messages.filter((m) => m.kind === 'error').map((m) => clip(m.text));
   const last = messages.findLast((m) => m.kind === 'ai');
   return {
     total, tokens, pending, errors,
+    ...(look ? { look } : {}),
     pair: pair && {
       phase: pair.phase, paused: pair.paused, plan: pair.plan,
       ...(pair.phase === 'agree' ? { proposal: pair.proposal } : {}),
