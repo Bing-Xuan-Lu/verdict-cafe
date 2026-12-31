@@ -105,7 +105,7 @@ test('第一頁：真的開瀏覽器拼並排圖，使用者說可以才准做�
   assert.match(meeting.messages.at(-1).text, /並排圖：.*_並排\.png/);
 
   const second = { ...start, accept: accept(looks[1]) };
-  assert.throws(() => pair.assertPlanned(second), /第一頁還在等使用者看/);
+  assert.throws(() => pair.assertPlanned(second), /「首頁」還在等使用者看/);
   pair.assertPlanned(start);
   pair.assertPlanned({ accept: ['一般｜跑一次｜印出 3｜目標'], noPage: '排程' });
   assert.throws(() => pair.answerLook({ ok: true }), /要在 words 附使用者說可以的原話/);
@@ -113,7 +113,7 @@ test('第一頁：真的開瀏覽器拼並排圖，使用者說可以才准做�
   assert.deepEqual(records.looksOf(matchId), { made: 1, ok: 0, no: 0 });
   pair.answerLook({ ok: false, words: '選單太窄' });
   pair.answerLook({ ok: false, words: '還沒改就再說一次' });
-  assert.throws(() => pair.assertPlanned(second), /第一頁還在等使用者看/);
+  assert.throws(() => pair.assertPlanned(second), /「首頁」還在等使用者看/);
   pair.answerLook({ ok: true, words: '可以' });
   assert.deepEqual(records.looksOf(matchId), { made: 1, ok: 1, no: 1 });
   pair.assertPlanned({ ...start, accept: accept(...looks) });
@@ -147,12 +147,46 @@ test('第一頁：換了一場才回答，算回做那一頁的場次；不對�
 test('第一頁：沒有原稿的，重做過要再請使用者看，第二次說不對也要算', async (t) => {
   const { meeting, dir } = await room(t);
   const { looks } = meeting;
-  const plain = { bases: [NO_BASIS], pictures: [], match: 1 };
+  const plain = { bases: [NO_BASIS], pictures: [], match: 1, files: ['a.html'] };
   assert.equal(looks.hold(dir, { ...plain, version: 'v1' }).tell, true);
   assert.deepEqual(looks.answer(dir, { ok: false, words: '歪了' }), [1]);
   assert.equal(looks.hold(dir, { ...plain, version: 'v1' }).tell, false);
   assert.equal(looks.hold(dir, { ...plain, version: 'v2' }).tell, true);
   assert.deepEqual(looks.answer(dir, { ok: false, words: '還是歪' }), [1]);
+});
+
+test('第一頁：沒有原稿的，說一次可以只算那一頁，以前記的「沒有原稿」不能放行別頁', async (t) => {
+  const { meeting, dir } = await room(t);
+  const { looks } = meeting;
+  const plain = { bases: [NO_BASIS], pictures: [], match: 1, version: 'v1' };
+  looks.save(dir, { seen: [{ set: NO_BASIS, words: '可以', at: 1 }], waiting: null });
+  assert.equal(looks.hold(dir, { ...plain, files: ['a.html'] }).tell, true);
+  looks.answer(dir, { ok: true, words: '可以' });
+  assert.equal(looks.hold(dir, { ...plain, files: ['a.html'], version: 'v2' }).tell, false);
+  assert.equal(looks.hold(dir, { ...plain, files: ['a.html', 'b.html'] }).tell, true);
+});
+
+test('第一頁：沒有原稿時附網址和截圖；換一場會議看得出是之前留下的', { skip: findBrowser() ? false : '這台沒有 Chrome 或 Edge' }, async (t) => {
+  const { meeting, start, pair, dir } = await room(t, {
+    n: ['【會改】a.html｜主頁', next, '【全部做完】好了'], d: [edit], q: [act('A1'), '【驗收 A1：通過】看到「公告 v2」'],
+  });
+  await pair.start({ ...start, accept: ['一般｜開 a.html｜看到「公告 v2」｜使用者說的', ...REST, '版面｜不適用｜沒有提案'] });
+  await pair.run();
+  pair.agree(['a.html']);
+  await pair.run();
+  const { look } = meeting.snapshot();
+  assert.deepEqual([look.name, look.url, look.goal, look.files, look.earlier], ['「首頁」', `${start.site}a.html`, '改成 v2', ['a.html'], false]);
+  assert.ok(fs.statSync(look.shot).size > 1000);
+  assert.deepEqual(pair.pictures(), [look.shot]);
+  assert.match(meeting.messages.at(-1).text, /「首頁」做好了[\s\S]*a\.html[\s\S]*網站截圖/);
+
+  const { waiting } = meeting.looks.read(dir);
+  meeting.looks.save(dir, { seen: [], waiting: { ...waiting, matches: [1] } });
+  assert.equal(pair.waitingLook().earlier, true);
+  const before = meeting.messages.length;
+  pair.answerLook({ ok: false, words: '太窄' });
+  assert.equal(pair.view().phase, 'finished');
+  assert.equal(meeting.messages.length, before + 1);
 });
 
 test('第一頁：等著看的並排圖不會被沒有原稿的工作蓋掉；不同網站不算同一組', async (t) => {

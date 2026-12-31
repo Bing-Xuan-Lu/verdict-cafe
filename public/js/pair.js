@@ -56,20 +56,39 @@ function pairTurn({ step, phase }) {
  */
 const lookUrl = (file) => `/api/look?file=${encodeURIComponent(file.split(/[\\/]/).at(-1))}`;
 
-/** 第一頁做好時請使用者看，按了才會做其他頁 */
+/**
+ * 要看哪一頁、看哪張圖、按了可以會怎樣
+ * @param {object} look
+ */
+function lookBodyHtml(look) {
+  const compared = look.pictures.length > 0;
+  const alt = compared ? '左邊是現在的網站，右邊是你給的原稿' : '網站現在的樣子';
+  const shown = compared ? look.pictures : [look.shot].filter(Boolean);
+  const pictures = shown.map((x) => `<a href="${lookUrl(x)}" target="_blank"><img src="${lookUrl(x)}" alt="${alt}"></a>`).join('');
+  const about = compared ? '左邊是現在的網站，右邊是你給的原稿，點圖可以放大。' : shown.length ? '這頁沒有原稿可以比，圖是網站現在的樣子，點圖可以放大。' : '這次沒有圖，請直接打開來看。';
+  const alone = look.bases.includes('沒有原稿');
+  return `<div class="look-body">${pictures}<div>
+    <h2>${look.words ? `你說${esc(look.name)}不對，等 AI 改好再看` : `${esc(look.name)}做好了，請你看`}</h2>
+    ${look.goal ? `<p>這次做的：${withCode(look.goal)}</p>` : ''}
+    ${look.url ? `<p>打開來看：<a href="${esc(look.url)}" target="_blank" rel="noopener">${esc(look.url)}</a></p>` : look.files?.length ? `<p>改到的檔：${esc(look.files.join('、'))}</p>` : ''}
+    <p>${about}${alone ? '你說可以只算這一頁；還沒說以前，AI 不能做別的畫面。' : '你說可以，AI 才會做同一組的其他頁。'}</p>
+    ${look.words ? `<p>你說的：${esc(look.words)}</p>` : ''}
+    <label for="lookWords">哪裡不對</label><textarea id="lookWords" rows="2" placeholder="例如：選單應該在左邊"></textarea>
+    <div class="look-acts"><button type="button" class="primary" data-look="ok">${alone ? '這頁可以' : '可以，做其他頁'}</button><button type="button" data-look="no">不對，照我寫的改</button><span class="look-busy" hidden>AI 正在發言，講完就能按</span></div></div></div>`;
+}
+
+/** 有一頁做好時請使用者看；之前的會議留下的收成一行，不跟現在的會議搶位置 */
 function renderLook() {
   const { look } = state;
   const card = $('lookCard');
   card.hidden = !look;
   if (!look) return;
-  const pictures = look.pictures.map((x) => `<a href="${lookUrl(x)}" target="_blank"><img src="${lookUrl(x)}" alt="左邊是現在的網站，右邊是你給的原稿"></a>`).join('');
-  setHtml(card, `${pictures}<div>
-    <h2>${look.words ? '你說第一頁不對，等 AI 改好再看' : '第一頁做好了，請你看'}</h2>
-    <p>${pictures ? '左邊是現在的網站，右邊是你給的原稿，點圖可以放大。' : '這次沒有並排圖，請直接開那一頁看。'}你說可以，AI 才會做其他頁。</p>
-    ${look.words ? `<p>你說的：${esc(look.words)}</p>` : ''}
-    <label for="lookWords">哪裡不對</label><textarea id="lookWords" rows="2" placeholder="例如：選單應該在左邊"></textarea>
-    <div class="look-acts"><button type="button" class="primary" data-look="ok">可以，做其他頁</button><button type="button" data-look="no">不對，照我寫的改</button></div></div>`);
+  const body = lookBodyHtml(look);
+  keepOpen(card, () => setHtml(card, look.earlier
+    ? `<details data-keep="look"><summary>之前的會議做好的${esc(look.name)}，你還沒說可不可以。跟這場會議無關，點開來看</summary>${body}</details>`
+    : body));
   for (const button of card.querySelectorAll('[data-look]')) button.disabled = state.running;
+  card.querySelector('.look-busy').hidden = !state.running;
 }
 
 /**
